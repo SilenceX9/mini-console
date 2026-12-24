@@ -86,7 +86,7 @@ Measured on the main process over 25 seconds, not counting the `ps` and `top` ca
 | **Local models** | Ollama, mlx-vlm, OpenAI-compatible servers | Try them from the browser. Ollama is untested |
 | **Cameras** | go2rtc | H.264 and H.265. H.265 playback depends on the browser |
 | **Proxy** | mihomo / Clash API | The built-in traffic recorder has only been tested with simulated data |
-| **Smart home and metrics** | Home Assistant (MQTT), Prometheus | [Home Assistant setup](docs/home-assistant.md). Not yet tested with a real Home Assistant |
+| **Smart home and metrics** | Home Assistant (MQTT), Prometheus | Checking that Home Assistant is up is in daily use. Sending Mac data to it over MQTT ([setup](docs/home-assistant.md)) has not been tested with a real one yet |
 
 ## Install
 

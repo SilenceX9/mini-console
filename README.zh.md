@@ -86,7 +86,7 @@ mlx-vlm 休眠实测：一个 4B 4-bit 模型从 3.4 GB 降到约 94 MB，下一
 | **本地模型** | Ollama、mlx-vlm、兼容 OpenAI 的服务 | 在网页上直接试用；Ollama 没有实测过 |
 | **摄像头** | go2rtc | H.264 和 H.265，能不能放 H.265 看浏览器 |
 | **代理** | mihomo / Clash 接口 | 内置的流量采集只用模拟数据测过 |
-| **智能家居和监控** | Home Assistant（MQTT）、Prometheus | [HA 接入说明](docs/home-assistant.md)；还没在真实的 HA 上测过 |
+| **智能家居和监控** | Home Assistant（MQTT）、Prometheus | 检查 HA 是否在线，已在真实的 HA 上使用；把 Mac 的数据经 MQTT 发进 HA（[接入说明](docs/home-assistant.md)）还没在真实的 HA 上测过 |
 
 ## 安装
 
