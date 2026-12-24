@@ -12,8 +12,10 @@ import (
 
 func ingestServer(t *testing.T) http.Handler {
 	t.Helper()
+	saveBkg.Wait()
 	home = t.TempDir()
 	dataDir = t.TempDir()
+	t.Cleanup(saveBkg.Wait)
 	os.MkdirAll(filepath.Join(home, "Library/LaunchAgents"), 0o755)
 	os.WriteFile(filepath.Join(home, "Library/LaunchAgents/ai.demo.plist"), nil, 0o644)
 	extMu.Lock()

@@ -167,7 +167,15 @@ func publishExts() {
 	extItems.Store(&out)
 }
 
+// 从取内容到写完一次只许一个：否则几台设备同时上报会抢同一个临时文件，或让旧内容盖掉新的
+var (
+	saveMu  sync.Mutex
+	saveBkg sync.WaitGroup // 后台落盘，测试收尾时等它
+)
+
 func saveExts() {
+	saveMu.Lock()
+	defer saveMu.Unlock()
 	extMu.Lock()
 	b, err := json.Marshal(exts)
 	extMu.Unlock()
@@ -456,7 +464,8 @@ func applyReport(in reportIn, now time.Time) (Item, error) {
 	}
 	// 新接入的、间隔长的马上落盘：一天报一次的任务，重启丢一次就等于没接过。频繁上报的等每分钟那次
 	if old := exts[x.ID]; old == nil || now.Unix()-old.Last > 60 {
-		go saveExts()
+		saveBkg.Add(1)
+		go func() { defer saveBkg.Done(); saveExts() }()
 	}
 	exts[x.ID] = &x
 	publishExts()
