@@ -25,7 +25,7 @@ function byRank(a){return a.map(function(s,i){return [s,i]}).sort(function(x,y){
 function inGroup(g){return state.svcs.filter(function(s){return s.group===g})}
 // 显示用的状态：正常但在休眠的单独叫「休眠中」，计数和筛选仍按正常算
 function look(s){return s.sleep&&s.status==='ok'?'sleep':s.status}
-function label(s){return s.off&&s.status==='ok'?'离线':STATUS[look(s)]}
+function label(s){return s.word&&s.status==='ok'?s.word:s.off&&s.status==='ok'?'离线':STATUS[look(s)]}
 function svc(id){return state&&state.svcs.filter(function(s){return s.id===id})[0]}
 function byLabel(l){return state&&state.svcs.filter(function(s){return s.label===l})[0]}
 function recentFails(s){return s.bars.filter(function(b){return b.c==='r'}).length}
@@ -238,14 +238,14 @@ function eventBox(ev){var box=$('#evlist'),top=box.scrollTop;box.innerHTML=ev.sl
 var more=$('#evmore');more.hidden=ev.length<=6;more.textContent=allEvents?'收起':'全部 '+ev.length+' 条'}
 var pastM=null,dayD=null,healed={};
 // 回看时把每个服务换成当时的状态，列表和办公室不用另写一套
-function pastState(){return Object.assign({},state,{svcs:state.svcs.map(function(s){var d=pastM.downs.filter(function(x){return x.id===s.id})[0];return Object.assign({},s,d?{status:'bad',detail:d.msg||'中断',since:d.start,sleep:'',off:false}:{status:'ok',detail:'',sleep:'',off:false,running:false})})})}
+function pastState(){return Object.assign({},state,{svcs:state.svcs.map(function(s){var d=pastM.downs.filter(function(x){return x.id===s.id})[0];return Object.assign({},s,d?{status:'bad',detail:d.msg||'中断',since:d.start,sleep:'',word:'',off:false}:{status:'ok',detail:'',sleep:'',word:'',off:false,running:false})})})}
 function drawPastHead(){var m=pastM,n=m.downs.length,hd=$('#headline'),names=m.downs.slice(0,2).map(function(d){var s=svc(d.id);return s?s.short:d.name}).join('、');
 hd.className='headline '+(n?'bad':m.row?'ok':'');hd.lastElementChild.innerHTML='<time>'+when(m.t)+'</time>'+h(n?(n>2?n+' 个服务中断':names+' 中断'):m.restart?'重启 '+m.restart.name:m.row?'服务正常':'没有记录');
 var d=m.downs[0];$('#subline').textContent=d?(d.msg?d.msg+' · ':'')+(d.end?'共中断 '+dur(d.end-d.start):'到现在还没恢复'):dur(Math.round((state.now-m.t)/60)*60)+'前'}
 function drawHome(){if(!state)return;document.body.classList.toggle('past',!!pastM);var real=state;
 if(pastM){drawPastHead();state=pastState()}else drawHead1();
 try{drawList();if(curView()==='office')drawOffice()}finally{state=real}markSel()}
-function drawHead1(){var o=overall(),l=listed(state.svcs).filter(function(s){return !s.off}),n=l.length,on=n-count(l,'bad')-count(l,'unk'),y=state.sys,other=!!(window.mcLive&&mcLive.dev()),hd=$('#headline'); // 磁盘和开机时间是控制台这台的，看别的设备时不写
+function drawHead1(){var o=overall(),l=listed(state.svcs).filter(function(s){return !s.off&&!s.word}),n=l.length,on=n-count(l,'bad')-count(l,'unk'),y=state.sys,other=!!(window.mcLive&&mcLive.dev()),hd=$('#headline'); // 磁盘和开机时间是控制台这台的，看别的设备时不写
 
 hd.className='headline '+o[2];hd.lastElementChild.textContent=o[1];
 $('#subline').textContent=stale?'数据停在 '+hms(state.now)+'，正在重连':[n?on+'/'+n+' 个服务在线':'',n?'24 小时可用率 '+state.avg:'',other||y.disk<0?'':'磁盘剩 '+Math.round(y.diskFree)+' GB',other||y.upDays<0?'':y.upDays?'已开机 '+y.upDays+' 天':'开机不到 1 天'].filter(Boolean).join(' · ')}
@@ -309,7 +309,7 @@ return '<span class="acts">'+(s.label?btn('','log','日志','data-log="'+h(s.lab
 (s.restart?btn('rs'+(busy[s.label]?' spin':''),'restart','重启','data-restart="'+h(s.label)+'" data-name="'+n+'"'+(busy[s.label]?' disabled':'')):none)+
 (s.link&&!s.page?'<a class="ab" href="'+h(s.link)+'" target="_blank" rel="noopener" title="打开网页" aria-label="打开 '+n+'">'+ic('ext')+'</a>':'<a class="ab" href="'+h(s.home)+'" title="进入页面" aria-label="进入 '+n+'">'+ic('layout')+'</a>')+'</span>'}
 function mval(m){return m.num===undefined||m.num===null?h(m.text):h(String(Math.round(m.num*100)/100))+(m.unit?' '+h(m.unit):'')}
-function rowNote(s){if(s.status==='bad')return h(s.detail);if(s.metrics&&s.metrics.length)return s.metrics.slice(0,2).map(function(m){return h(m.name)+' '+mval(m)}).join(' · ');return s.off?'离线':look(s)==='sleep'?'休眠中，用到时自动加载':h(s.detail)}
+function rowNote(s){if(s.status==='bad')return h(s.detail);if(s.metrics&&s.metrics.length)return s.metrics.slice(0,2).map(function(m){return h(m.name)+' '+mval(m)}).join(' · ');return s.word?h(s.sleep):s.off?'离线':look(s)==='sleep'?'休眠中，用到时自动加载':h(s.detail)}
 function rowName(s){return s.famName||s.short}
 function rowHTML(s){return '<div class="row '+s.status+'" tabindex="0" role="button" data-open="'+h(s.id)+'" data-row="'+h(s.id)+'"><i class="dot '+look(s)+'"></i><span class="nm">'+h(rowName(s))+(s.muted?' '+ic('bell'):'')+'</span><span class="nt">'+rowNote(s)+'</span><span class="bars" aria-hidden="true">'+s.bars.slice(-30).map(function(b){return '<u class="'+b.c+'"></u>'}).join('')+'</span><small>'+(s.status==='unk'?'检测中':h(s.up||'—'))+'</small>'+rowActs(s)+'</div>'}
 function tileHTML(s){return '<button type="button" class="chipsvc '+s.status+'" data-open="'+h(s.id)+'" data-row="'+h(s.id)+'" title="'+h(s.name+'：'+label(s)+(s.detail?' · '+s.detail:''))+'"><i class="dot '+look(s)+'"></i><span>'+h(rowName(s))+'</span></button>'}

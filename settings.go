@@ -77,10 +77,11 @@ func settingsView() map[string]any {
 			can = append(can, map[string]string{"id": it.ID, "name": it.Name})
 		}
 	}
+	p := meter.view(time.Now())
 	out.mu.Lock()
 	wait := len(out.list)
 	out.mu.Unlock()
-	return map[string]any{"channels": chans, "heartbeat": n.Heartbeat != "", "heartHost": hostOnly(n.Heartbeat), "pending": wait, "hass": ha, "restartable": can}
+	return map[string]any{"channels": chans, "heartbeat": n.Heartbeat != "", "heartHost": hostOnly(n.Heartbeat), "pending": wait, "hass": ha, "restartable": can, "power": map[string]any{"price": p.Price, "unit": p.Unit, "units": powerUnits}}
 }
 
 func registerNotify(mux *http.ServeMux) {
@@ -175,6 +176,7 @@ func registerNotify(mux *http.ServeMux) {
 		r.ParseForm()
 		return hass.save(hassCfg{On: r.FormValue("on") == "1", Addr: r.FormValue("addr"), TLS: r.FormValue("tls") == "1", User: r.FormValue("user"), Pass: r.FormValue("pass"), Prefix: r.FormValue("prefix"), Restart: r.Form["restart"]})
 	})
+	post("/settings/power", func(r *http.Request) error { return meter.setPrice(r.FormValue("price"), r.FormValue("unit")) })
 	mux.HandleFunc("/settings/token", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
 			http.Error(w, "POST only", 405)

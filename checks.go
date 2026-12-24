@@ -122,6 +122,9 @@ func (e *Engine) probe(it Item) (bool, int, string) {
 		}
 		return false, 0, "launchd 里没有这个任务"
 	}
+	if it.Kind == "docker" {
+		return dock.probe(it)
+	}
 	if known, ok, msg := privProbe(it); known {
 		return ok, ms(), msg
 	}
@@ -285,7 +288,9 @@ func (e *Engine) watch(id string) {
 				return
 			}
 			ok, ms, msg := e.probe(*it)
-			if now := itemByID(id); now != nil && now.Kind == it.Kind { // 检查期间可能刚被删掉
+			ring := e.snapshot(id)
+			rest := ok && dock.idle(*it) && len(ring) > 0 && ring[len(ring)-1].OK
+			if now := itemByID(id); !rest && now != nil && now.Kind == it.Kind { // 检查期间可能刚被删掉
 				if e.record(*it, ok, ms, msg) { // 页面自己每 30 秒会取一次，延迟这类小变化等那时再更新
 					hub.send("c", id)
 				}

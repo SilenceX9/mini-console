@@ -344,6 +344,7 @@ func main() {
 	eng = newEngine()
 	if os.Getenv("CONSOLE_PREVIEW") == "" { // 本地预览：不探测、不告警，只看页面
 		eng.run()
+		go dock.loop()
 		hass.load()
 		hass.start()
 	}
@@ -355,6 +356,7 @@ func main() {
 		saveExts()
 		eng.save()
 		hist.save(metricsFile())
+		meter.save(powerPath())
 		peaks.save()
 		loads.save(usageFile())
 		whos.save(whoFile())
@@ -371,6 +373,7 @@ func main() {
 	registerDetail(mux)
 	registerSys(mux)
 	registerDay(mux)
+	registerPower(mux)
 	registerIngest(mux)
 	registerDevice(mux)
 	go sysLoop()

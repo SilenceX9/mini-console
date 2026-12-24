@@ -118,12 +118,16 @@ var (
 	reLabel     = regexp.MustCompile(`^[A-Za-z0-9][\w.-]{0,99}$`)
 )
 
-// 写死的清单 + 动态接入的
+// 写死的清单 + 容器 + 动态接入的
 func allItems() []Item {
-	if p := extItems.Load(); p != nil {
-		return append(items[:len(items):len(items)], *p...)
+	l := items[:len(items):len(items)]
+	if p := dock.items.Load(); p != nil {
+		l = append(l, *p...)
 	}
-	return items
+	if p := extItems.Load(); p != nil {
+		l = append(l, *p...)
+	}
+	return l
 }
 
 func servicesFile() string { return filepath.Join(dataDir, "services.json") }

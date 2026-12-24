@@ -56,6 +56,9 @@ func exportNow() exportState {
 	set("temperature_celsius", l.Hot, fresh && l.Hot > 0)
 	set("power_watts", watts, fresh && watts > 0)
 	set("disk_free_gb", s.DiskFree, s.Disk >= 0)
+	if k := meter.kwh(); k > 0 {
+		st.Host["energy_kwh_total"] = k
+	}
 	for _, it := range allItems() {
 		x := exportSvc{ID: it.ID, Name: it.Name, Group: areaOf(it), Uptime: r1(eng.uptime(it.ID))}
 		if ring := eng.snapshot(it.ID); len(ring) > 0 {
@@ -81,6 +84,9 @@ func promText(st exportState) string {
 			head("mini_console_"+k[0], k[1])
 			fmt.Fprintf(&b, "mini_console_%s %g\n", k[0], v)
 		}
+	}
+	if v, ok := st.Host["energy_kwh_total"]; ok {
+		fmt.Fprintf(&b, "# HELP mini_console_energy_kwh_total Energy used by the whole machine\n# TYPE mini_console_energy_kwh_total counter\nmini_console_energy_kwh_total %g\n", v)
 	}
 	lab := func(s exportSvc) string {
 		return `{id="` + promEsc.Replace(s.ID) + `",name="` + promEsc.Replace(s.Name) + `",group="` + promEsc.Replace(s.Group) + `"}`

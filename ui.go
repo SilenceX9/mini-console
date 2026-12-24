@@ -46,6 +46,7 @@ const sprite = `<svg width="0" height="0" style="position:absolute" aria-hidden=
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
 <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></symbol>
 <symbol id="i-log" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 13h4"/><path d="M10 17h4"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
 <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
 <symbol id="i-ext" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
 <symbol id="i-rss" viewBox="0 0 24 24"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></symbol>
@@ -111,6 +112,7 @@ var page = template.Must(template.New("").Funcs(funcs).Parse(`
 <section class="panel"><div class="bar"><h2>Home Assistant</h2><small id="hast"></small></div><p class="cnote">经 MQTT 自动发现。HA 里会多出一个设备：整机读数和每个服务的状态。</p>
 <form class="stform" id="stha"><label>MQTT 服务器<input type="text" name="addr" placeholder="192.168.1.10:1883" autocomplete="off"></label><label>用户名<input type="text" name="user" autocomplete="off"></label><label>密码<input type="password" name="pass" autocomplete="new-password"></label><label class="chk"><input type="checkbox" name="tls" value="1">加密连接（TLS）</label>
 <details class="more1"><summary>允许从 HA 重启的服务</summary><div class="picks2" id="harst"></div></details><div class="row"><button class="p" name="go">连接</button><button type="button" id="haoff" hidden>断开并从 HA 移除</button></div></form></section>
+<section class="panel" id="power"><div class="bar"><h2>电费</h2><small id="pwst"></small></div><form class="stform" id="stpw"><label>每度电价<input type="text" inputmode="decimal" name="price" placeholder="0.56" autocomplete="off"></label><label>货币<select name="unit"></select></label><button class="p">保存</button></form></section>
 <section class="panel"><div class="bar"><h2>读数接口</h2><span class="sp"></span><button type="button" id="rdtok"><svg class="ic"><use href="#i-copy"/></svg>复制只读令牌</button></div><p class="cnote">Prometheus 抓 <code>/metrics</code>，其他程序读 <code>/api/v1/state</code>。请求头带 <code>Authorization: Bearer 令牌</code>。</p></section>
 <script defer src="{{asset "settings.js"}}"></script>
 {{template "foot"}}{{end}}
@@ -146,6 +148,7 @@ var page = template.Must(template.New("").Funcs(funcs).Parse(`
 {{define "hw"}}{{template "head" .}}
 <div class="hero row"><div><h1>硬件</h1><p id="hwsub"></p></div><span class="sp"></span><div class="seg" id="hwrange"><button type="button" data-r="live">实时</button><button type="button" data-r="1h">1 小时</button><button type="button" data-r="24h">24 小时</button><button type="button" data-r="7d">7 天</button><button type="button" data-r="90d">90 天</button></div></div>
 <div class="charts" id="charts"></div>
+<section class="panel power" id="power" hidden><div class="bar"><h2>用电</h2><small id="pwnote"></small><span class="sp"></span><a class="link" id="pwset" href="/settings#power"></a></div><div class="stat three" id="pwstat"></div><div class="pwbars" id="pwbars" role="img"></div><div class="xax" id="pwax"></div></section>
 <section class="panel"><div class="bar"><h2>进程</h2><small>CPU、GPU 为 1 分钟平均</small><span class="sp"></span></div><table class="ptable" id="ptable"><thead><tr><th>名称</th><th><button type="button" class="link" data-sort="cpu">CPU</button></th><th><button type="button" class="link" data-sort="gpu">GPU</button></th><th><button type="button" class="link" data-sort="mb">内存</button></th></tr></thead><tbody></tbody></table><p class="note1">CPU 和 GPU 是占整机的比例。内存包含已压缩和换出的部分。</p></section>
 <section class="panel" id="peaks"><div class="bar"><h2>高峰记录</h2><small>持续偏高时自动记下谁在用</small><span class="sp"></span><button type="button" class="link" id="sysmute"></button></div><div class="peaks" id="peaklist"><p class="mut">读取中…</p></div></section>
 {{template "foot"}}{{end}}

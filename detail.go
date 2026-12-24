@@ -94,6 +94,9 @@ func (d *Detail) fill(it Item, rng string, now time.Time) {
 			d.Running = x.Running
 		}
 	}
+	if c, ok := dock.get(it.ID); ok && c.Running {
+		d.Started = c.Started
+	}
 	sysMu.Lock()
 	pid := svcMain[it.ID]
 	sysMu.Unlock()
@@ -133,6 +136,8 @@ func checkHow(it Item) string {
 		return "请求 " + it.Target
 	case "launchd":
 		return "看进程是否在运行"
+	case "docker":
+		return "看容器状态和它自带的健康检查"
 	case "exit0":
 		return "看定时任务上次退出码"
 	case "push":

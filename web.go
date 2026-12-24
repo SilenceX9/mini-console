@@ -113,6 +113,7 @@ type StateSvc struct {
 	Probe   bool       `json:"probe"`             // 能不能立即检查（探针上报型不能）
 	Sleep   string     `json:"sleep"`             // 按需运行的服务在休眠时的说明
 	Off     bool       `json:"off,omitempty"`     // 休眠的是一台没连上的设备
+	Word    string     `json:"word,omitempty"`    // 停着的容器：状态写什么
 	Said    bool       `json:"said"`              // 「不稳定」是服务自己报的，不是控制台算的
 	Ext     bool       `json:"ext"`               // 通过接口接入的，可以取消接入
 	Muted   int64      `json:"muted"`             // 告警静音到什么时候；0 = 没静音
@@ -157,6 +158,9 @@ func buildState(host string) State {
 				if x, ok := extOf(c.I.ID); ok && devAsleep(x) {
 					s.Sleep, s.Off = devSleep, true
 				}
+				if k, ok := dock.get(c.I.ID); ok && k.Rest != "" {
+					s.Sleep, s.Word = k.Rest, "未运行"
+				}
 			}
 			if !c.CanRestart {
 				if c.I.Label != "" {
@@ -171,7 +175,7 @@ func buildState(host string) State {
 			for _, b := range c.Bars {
 				s.Bars = append(s.Bars, StateBar{b.Cls, b.Tip})
 			}
-			if s.Status == "ok" { // 现在正常，但最近 40 次检查里有失败
+			if s.Status == "ok" && s.Word == "" { // 现在正常，但最近 40 次检查里有失败
 				for _, b := range c.Bars {
 					if b.Cls == "r" {
 						s.Status = "warn"
@@ -181,7 +185,7 @@ func buildState(host string) State {
 					s.Status, s.Said = "warn", true
 				}
 			}
-			if s.Off { // 设备关机、休眠是正常的，不算进可用率
+			if s.Off || s.Word != "" { // 设备关机、容器停着是正常的，不算进可用率
 				s.Up = ""
 			} else if u := eng.uptime(c.I.ID); u >= 0 {
 				usum += u
@@ -267,6 +271,9 @@ func logPaths(label string) (out, errp string) {
 var restarting sync.Map
 
 var kickstart = func(label string) (string, error) {
+	if cid, ok := dock.cid(label); ok {
+		return dock.restart(cid)
+	}
 	return sh("launchctl", "kickstart", "-k", fmt.Sprintf("gui/%d/%s", os.Getuid(), label))
 }
 
@@ -331,6 +338,9 @@ func readLog(r *http.Request, n int) (it *Item, text, stream string, hasErr bool
 	l := r.URL.Query().Get("label")
 	if it = itemByLabel(l); l == "" || it == nil {
 		return nil, "", "", false
+	}
+	if cid, ok := dock.cid(it.Label); ok {
+		return it, dock.logs(cid, n), "out", false
 	}
 	p, errp := logPaths(it.Label)
 	stream = "out"

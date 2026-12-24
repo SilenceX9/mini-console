@@ -82,6 +82,9 @@ func allUsage() []Usage {
 
 // 某个服务（含它起的子进程）占的内存、CPU、GPU
 func usageOf(id string) (Usage, bool) {
+	if u, ok := dock.usage(id); ok {
+		return u, true
+	}
 	sysMu.Lock()
 	defer sysMu.Unlock()
 	for _, u := range sysUsage {
@@ -172,6 +175,7 @@ func (s *procSampler) sample(memEvery time.Duration) {
 	}
 	whos.add(now.Unix(), min2f(dt, 60), inst)
 	hub.send("p", topView(usage))
+	dock.each(func(u Usage) { svcs[u.ID] = u })
 	hub.send("u", svcs)
 }
 
@@ -248,6 +252,7 @@ const idleGap = 5 * time.Second
 func sysLoop() {
 	sampleSlow()
 	hist.load(metricsFile())
+	meter.load(powerPath(), hist)
 	peaks.load(peaksFile())
 	loads.load(usageFile())
 	whos.load(whoFile())
@@ -259,6 +264,7 @@ func sysLoop() {
 			peaks.save()
 			if n++; n%5 == 0 { // 正常退出时会另存一次，这里只防断电
 				hist.save(metricsFile())
+				meter.save(powerPath())
 			}
 			if n%10 == 0 {
 				loads.save(usageFile())
@@ -290,6 +296,7 @@ func sysLoop() {
 		}
 		l := diffSample(prev, cur)
 		l.Avg = win.add(took.Seconds(), l)
+		meter.add(cur.at, took.Seconds(), l.SysW)
 		prev = cur
 		sysMu.Lock()
 		liveNow = l

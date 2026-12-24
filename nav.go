@@ -17,7 +17,7 @@ type navArea struct {
 func (a navArea) Rest() int { return len(a.Links) - 8 }
 
 // 大组的顺序；没列在里面的（接入时自定的分组）排在后面，「其他」最后
-var areas = []string{"网络", "AI", "影视", "设备", "任务"}
+var areas = []string{"网络", "AI", "影视", "设备", "容器", "任务"}
 
 var topNav = []navLink{{Tab: "home", Href: "/", Icon: "layout", Name: "概览"}, {Tab: "hw", Href: "/hw", Icon: "gauge", Name: "硬件"}, {Tab: "connect", Href: "/connect", Icon: "plug", Name: "接入"}, {Tab: "settings", Href: "/settings", Icon: "gear", Name: "设置"}}
 

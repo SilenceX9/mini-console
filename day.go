@@ -224,7 +224,7 @@ func dayDowns(evs []Event, from int64) ([]DayDown, []DayMark) {
 func (h *loadHist) asWho(from, until int64) []whoRow {
 	by := map[int64][]Usage{}
 	for _, it := range allItems() {
-		if x, ok := extOf(it.ID); ok && x.Device != nil { // 其他机器的不算
+		if x, ok := extOf(it.ID); ok && x.Device != nil || it.Kind == "docker" { // 其他机器的不算；容器已经算在 Docker 的虚拟机里
 			continue
 		}
 		for _, r := range h.view(it.ID, "24h", from+daySpan).Rows {

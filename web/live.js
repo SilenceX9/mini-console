@@ -117,7 +117,7 @@ charts.addEventListener('keydown',function(e){if(!data||e.key!=='ArrowLeft'&&e.k
 charts.addEventListener('focusout',function(){hover=null;drawCharts()});
 $('#hwrange').addEventListener('click',function(e){var b=e.target.closest('[data-r]');if(b){range=b.dataset.r;M.store('hwr',range);hover=null;load()}});
 $('#ptable').addEventListener('click',function(e){var b=e.target.closest('[data-sort]');if(b){sortBy=b.dataset.sort;M.store('hwsort',sortBy);drawProcs()}});
-window.addEventListener('resize',drawCharts);load();loadPeaks();
+window.addEventListener('resize',drawCharts);load();loadPeaks();loadPower();setInterval(function(){if(!document.hidden)loadPower()},60000);
 setInterval(function(){if(!document.hidden&&range!=='live')load()},20000);setInterval(function(){if(!document.hidden)loadPeaks()},20000)}
 // 曲线下面的时刻：起点、三个中间点、现在
 function axis(box,t0,t1,rng){var o='';for(var i=0;i<4;i++){var t=t0+(t1-t0)*i/4;o+='<span>'+(rng==='7d'||rng==='90d'?M.md(t):M.hm(t))+'</span>'}o+='<span>现在</span>';if(box.innerHTML!==o)box.innerHTML=o}
@@ -149,6 +149,18 @@ var a=procs.slice().sort(function(x,y){return y[sortBy]-x[sortBy]}).slice(0,16),
 tb.innerHTML=a.map(function(u){var s=u.id&&M.svc(u.id);return '<tr'+(s?' data-open="'+h(u.id)+'" tabindex="0" role="button"':'')+'><td>'+h(u.name)+(u.n>1?'<em>×'+u.n+'</em>':'')+(s?'<small>服务</small>':'')+'</td>'+cell(u,'cpu',np(u.cpu)+'%')+cell(u,'gpu',np(u.gpu)+'%')+cell(u,'mb',M.mb(u.mb))+'</tr>'}).join('')}
 function loadPeaks(){M.getJSON('/api/peaks').then(function(l){$('#peaklist').innerHTML=l.slice(0,30).map(function(p){var end=p.end||p.last,f=p.kind==='cpu'?function(u){return np(u.cpu)+'%'}:p.kind==='gpu'?function(u){return np(u.gpu)+'%'}:p.kind==='heat'?function(u){return np(u.cpu)+'%'}:function(u){return M.mb(u.mb)};
 return '<div class="peak'+(p.end?'':' live')+'"><time>'+M.when(p.start)+'</time><div><b>'+h(p.name)+'</b><small>'+(p.end?'持续 '+M.dur(end-p.start):'还在持续，已 '+M.dur(end-p.start))+(p.kind==='disk'?' · 最低 ':' · 最高 ')+n0(p.max)+h(p.unit)+'</small></div><p>'+p.top.slice(0,3).map(function(u){return '<span>'+h(u.name)+' <b>'+f(u)+'</b></span>'}).join('')+'</p></div>'}).join('')||'<p class="mut none">暂无高峰记录</p>'}).catch(function(e){$('#peaklist').innerHTML='<p class="mut">读取失败：'+h(e.message)+'</p>'})}
+// 用电：今天、本月、照最近一周推算的每月；下面是 30 天的柱子
+var power=null;
+function kwh(v){return v<10?v.toFixed(2):v<100?v.toFixed(1):String(Math.round(v))}
+function cash(v){var c=v*power.price;return power.unit+(c>=1000?Math.round(c).toLocaleString():c>=100?c.toFixed(0):c.toFixed(2))}
+function loadPower(){M.getJSON('/api/energy').then(function(j){power=j;drawPower()}).catch(function(){})}
+function drawPower(){var got=power.days.filter(function(d){return d.kwh>=0}),mx=Math.max.apply(null,got.map(function(d){return d.kwh}).concat(.001));$('#power').hidden=!got.length;if(!got.length)return;
+$('#pwnote').textContent='整机，不含显示器和外接设备';$('#pwset').textContent=power.price?power.unit+power.price+' / 度':'填电价，显示电费';
+var cell=function(n,v){return '<div><span>'+n+'</span><b>'+(v<0?'—':kwh(v)+'<i>度</i>')+'</b>'+(power.price&&v>=0?'<em>'+h(cash(v))+'</em>':'')+'</div>'};
+$('#pwstat').innerHTML=cell('今天',power.today)+cell('本月',power.month)+cell('预计每月',power.est);
+$('#pwbars').innerHTML=power.days.map(function(d,i){var p=d.d.split('-'),t=+p[1]+'月'+ +p[2]+'日 · '+(d.kwh<0?'没有记录':kwh(d.kwh)+' 度'+(power.price?' · '+cash(d.kwh):'')+(d.hour<23.5&&i<power.days.length-1?' · 只记录了 '+n0(d.hour)+' 小时':''));return '<i data-tip="'+h(t)+'" title="'+h(t)+'"'+(d.kwh<0?' class="no"':'')+'><u style="height:'+(d.kwh<0?0:Math.max(d.kwh*100/mx,2))+'%"></u></i>'}).join('');
+$('#pwbars').setAttribute('aria-label','最近 30 天每天用电，最高 '+kwh(mx)+' 度');$('#pwax').innerHTML='<span>30 天前</span><span>今天</span>'}
+var pb=$('#pwbars');if(pb){pb.addEventListener('pointerover',function(e){var i=e.target.closest('[data-tip]');if(i)$('#pwnote').textContent=i.dataset.tip});pb.addEventListener('pointerleave',function(){$('#pwnote').textContent='整机，不含显示器和外接设备'})}
 var sm=$('#sysmute');function drawMute(){if(!sm)return;var s=M.state(),u=s&&s.muted;sm.textContent=u?'整机告警已静音到 '+M.when(u)+' · 恢复告警':'静音整机告警'}
 if(sm)sm.onclick=function(){var s=M.state();M.mute('sys','整机',s&&s.muted)};
 

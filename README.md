@@ -7,6 +7,8 @@ A dashboard for an always-on Apple Silicon Mac: is everything running, what is u
 - **Live chip view**: per-core CPU, GPU, Neural Engine, memory, temperature and power, read directly from the system. No root needed.
 - **24-hour timeline**: drag back to any moment and the whole page shows what the machine was doing, who was using it, and what was down.
 - **Services**: HTTP, TCP and launchd checks, history bars, logs, and one-click restart.
+- **Docker containers**: finds containers in OrbStack, Docker Desktop, Colima or Podman; status, logs, usage and restart.
+- **Energy**: kWh per day and what it costs.
 - **Who is using it**: CPU, GPU and memory grouped by service, not by process.
 - **Alerts**: ntfy, Telegram, webhook or Feishu. Alerts are queued on disk, so a network outage or restart does not lose them.
 - **Other devices**: add another Mac, a Windows PC, or a Linux box / NAS with one command.
@@ -48,6 +50,8 @@ or list it in `~/.mini-console/data/config.json` and restart. See [config.exampl
 
 With a `label`, the console can also show logs, attribute load, and restart the service.
 
+Docker containers need no setup. To turn them off, set `"docker": { "off": true }`; to hide a few, use `"hide": ["name"]`.
+
 ## Home Assistant
 
 See [docs/home-assistant.md](docs/home-assistant.md).
@@ -57,6 +61,7 @@ See [docs/home-assistant.md](docs/home-assistant.md).
 - Login is a password with a 90-day session. Repeated failures lock the address out for increasing periods.
 - Traffic is plain HTTP. Use it on a trusted LAN or over Tailscale / WireGuard, or put it behind an HTTPS reverse proxy. Do not expose it to the internet directly.
 - Reporting devices only send data. They never receive commands, and each has its own token.
+- If Docker is installed, its socket is used only to list containers, read logs and usage, and restart them.
 - The read-only token works for `/metrics` and `/api/v1/state` only.
 - Behind a reverse proxy, all visitors share the proxy's address for login limiting.
 
@@ -64,6 +69,8 @@ See [docs/home-assistant.md](docs/home-assistant.md).
 
 - macOS asks for "Local Network" permission per binary. Checks against other machines, including an MQTT broker, may fail with "no route" until you allow it on the Mac's screen, and again after an upgrade.
 - Sensor names vary by chip. Readings that are unavailable show as "—". Developed on M5 and M6.
+- Energy is whole-machine power from the built-in sensors. It excludes displays and external devices, and has not been checked against a meter.
+- Containers have only been tested with OrbStack.
 - The console itself runs on macOS only.
 
 ## License

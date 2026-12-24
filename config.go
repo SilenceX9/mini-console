@@ -21,12 +21,13 @@ type Link struct {
 }
 
 type Config struct {
-	Name     string    `json:"name"`   // 页面标题
-	Short    string    `json:"short"`  // 设备切换按钮上的短名
-	Listen   string    `json:"listen"` // 默认 0.0.0.0:8780
-	Links    []Link    `json:"links"`  // 其他设备用哪些地址连得到这里，「添加设备」里可选
-	Services []SvcConf `json:"services"`
-	LLM      LLM       `json:"local_model"`
+	Name     string     `json:"name"`   // 页面标题
+	Short    string     `json:"short"`  // 设备切换按钮上的短名
+	Listen   string     `json:"listen"` // 默认 0.0.0.0:8780
+	Links    []Link     `json:"links"`  // 其他设备用哪些地址连得到这里，「添加设备」里可选
+	Services []SvcConf  `json:"services"`
+	LLM      LLM        `json:"local_model"`
+	Docker   DockerConf `json:"docker"`
 
 	Report string `json:"-"` // 上报脚本和令牌的位置，给页面拼示例命令
 	Token  string `json:"-"`

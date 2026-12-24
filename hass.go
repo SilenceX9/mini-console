@@ -119,6 +119,8 @@ func hassDiscovery(c hassCfg, list []Item) (map[string]any, map[string]string) {
 	num("memory_percent", "内存", "%", "", "mdi:memory")
 	num("temperature_celsius", "芯片温度", "°C", "temperature", "")
 	num("power_watts", "整机功耗", "W", "power", "")
+	num("energy_kwh_total", "累计用电", "kWh", "energy", "")
+	cmps["energy_kwh_total"].(map[string]any)["state_class"] = "total_increasing" // 能源面板只认这种
 	num("disk_free_gb", "磁盘剩余", "GB", "data_size", "")
 	add("services_down", "sensor", map[string]any{"name": "异常服务数", "state_topic": st, "state_class": "measurement", "icon": "mdi:alert-circle-outline", "value_template": "{{ value_json.services_down }}"})
 	add("problem", "binary_sensor", map[string]any{"name": "整机问题", "state_topic": st, "device_class": "problem", "value_template": "{{ 'ON' if value_json.problems else 'OFF' }}"})
