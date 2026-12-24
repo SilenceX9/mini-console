@@ -3,7 +3,6 @@
 package main
 
 import (
-	"crypto/subtle"
 	"fmt"
 	"net/http"
 	"strings"
@@ -13,7 +12,7 @@ import (
 var readToken string
 
 func readAuth(r *http.Request) bool {
-	return readToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+readToken)) == 1
+	return hasToken(r, "read-token")
 }
 
 func readPath(p string) bool { return p == "/metrics" || p == "/api/v1/state" }
@@ -60,7 +59,7 @@ func exportNow() exportState {
 		st.Host["energy_kwh_total"] = k
 	}
 	for _, it := range allItems() {
-		x := exportSvc{ID: it.ID, Name: it.Name, Group: areaOf(it), Uptime: r1(eng.uptime(it.ID))}
+		x := exportSvc{ID: it.ID, Name: it.Name, Group: tr(areaOf(it)), Uptime: r1(eng.uptime(it.ID))}
 		if ring := eng.snapshot(it.ID); len(ring) > 0 {
 			last := ring[len(ring)-1]
 			x.Known, x.Up, x.Error, x.MS = true, last.OK, last.Err, last.MS

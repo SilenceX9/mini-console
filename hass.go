@@ -72,14 +72,14 @@ func normHass(c, old hassCfg) (hassCfg, error) {
 		c.Prefix = "homeassistant"
 	}
 	if strings.ContainsAny(c.Prefix, "+# ") {
-		return c, errors.New("发现前缀不对")
+		return c, errors.New(tr("发现前缀不对"))
 	}
 	if c.Addr != "" {
 		if _, _, err := net.SplitHostPort(c.Addr); err != nil {
 			c.Addr = net.JoinHostPort(strings.Trim(c.Addr, "[]"), map[bool]string{true: "8883", false: "1883"}[c.TLS])
 		}
 	} else if c.On {
-		return c, errors.New("要填 MQTT 服务器地址")
+		return c, errors.New(tr("要填 MQTT 服务器地址"))
 	}
 	if c.Pass == "" && c.User == old.User && c.Addr == old.Addr { // 换了地址不能把旧密码带过去
 		c.Pass = old.Pass
@@ -116,18 +116,18 @@ func hassDiscovery(c hassCfg, list []Item) (map[string]any, map[string]string) {
 	}
 	num("cpu_percent", "CPU", "%", "", "mdi:chip")
 	num("gpu_percent", "GPU", "%", "", "mdi:expansion-card")
-	num("memory_percent", "内存", "%", "", "mdi:memory")
-	num("temperature_celsius", "芯片温度", "°C", "temperature", "")
-	num("power_watts", "整机功耗", "W", "power", "")
-	num("energy_kwh_total", "累计用电", "kWh", "energy", "")
+	num("memory_percent", tr("内存"), "%", "", "mdi:memory")
+	num("temperature_celsius", tr("芯片温度"), "°C", "temperature", "")
+	num("power_watts", tr("整机功耗"), "W", "power", "")
+	num("energy_kwh_total", tr("累计用电"), "kWh", "energy", "")
 	cmps["energy_kwh_total"].(map[string]any)["state_class"] = "total_increasing" // 能源面板只认这种
-	num("disk_free_gb", "磁盘剩余", "GB", "data_size", "")
-	add("services_down", "sensor", map[string]any{"name": "异常服务数", "state_topic": st, "state_class": "measurement", "icon": "mdi:alert-circle-outline", "value_template": "{{ value_json.services_down }}"})
-	add("problem", "binary_sensor", map[string]any{"name": "整机问题", "state_topic": st, "device_class": "problem", "value_template": "{{ 'ON' if value_json.problems else 'OFF' }}"})
+	num("disk_free_gb", tr("磁盘剩余"), "GB", "data_size", "")
+	add("services_down", "sensor", map[string]any{"name": tr("异常服务数"), "state_topic": st, "state_class": "measurement", "icon": "mdi:alert-circle-outline", "value_template": "{{ value_json.services_down }}"})
+	add("problem", "binary_sensor", map[string]any{"name": tr("整机问题"), "state_topic": st, "device_class": "problem", "value_template": "{{ 'ON' if value_json.problems else 'OFF' }}"})
 	for _, it := range list {
 		add("svc_"+it.ID, "binary_sensor", map[string]any{"name": it.Name, "state_topic": st, "device_class": "connectivity", "value_template": "{{ value_json.up.get('" + it.ID + "', 'None') }}"})
 		if slices.Contains(c.Restart, it.ID) {
-			add("restart_"+it.ID, "button", map[string]any{"name": "重启 " + it.Name, "command_topic": c.topic("restart/" + it.ID), "device_class": "restart"})
+			add("restart_"+it.ID, "button", map[string]any{"name": tr("重启 {0}", it.Name), "command_topic": c.topic("restart/" + it.ID), "device_class": "restart"})
 		}
 	}
 	dev := map[string]any{"ids": []string{c.Node}, "name": cfg.Name, "mf": "mini-console"}
@@ -186,6 +186,7 @@ func (h *hassLink) announce(m *mqttConn, c hassCfg) error {
 
 func itemsSig(list []Item) string {
 	var b strings.Builder
+	b.WriteString(langCode()) // 换了语言也要重发实体名
 	for _, it := range list {
 		b.WriteString(it.ID + "\x00" + it.Name + "\x01")
 	}
@@ -213,7 +214,7 @@ func (h *hassLink) session(ctx context.Context, c hassCfg) error {
 		if !ok || retained || string(p) != "PRESS" || !slices.Contains(c.Restart, id) || it == nil || it.Label == "" || it.NoRestart {
 			return
 		}
-		log.Printf("Home Assistant 请求重启 %s", id)
+		log.Print(tr("Home Assistant 请求重启 {0}", id))
 		go restartService(*it)
 	}
 	errc := make(chan error, 1)
@@ -291,12 +292,12 @@ func (h *hassLink) start() {
 			if ctx.Err() != nil {
 				return
 			}
-			why := "连接断开"
+			why := tr("连接断开")
 			if err != nil {
 				why = shortErr(err)
 			}
 			h.set("error", why)
-			log.Printf("Home Assistant（MQTT）：%s，%s后重连", why, wait)
+			log.Print(tr("Home Assistant（MQTT）：{0}，{1}后重连", why, wait))
 			if time.Since(t0) > time.Minute {
 				wait = 5 * time.Second
 			}

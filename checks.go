@@ -24,8 +24,13 @@ type Item struct {
 	Expect                int // http 期望状态码，0 表示 <500
 	Every                 time.Duration
 	Label                 string // launchd 标签（有就能看内存、日志、重启）
+	LinkHost              string // 「打开」指向另一台机器时填它的地址
 	LinkPort              int
 	Page                  string
+	Query                 *Query // 专用页面，见 pages.go
+	Cams                  *CamConf
+	Subs                  *SubConf
+	Traffic               *TrafConf
 	Icon                  string
 	NoRestart             bool
 	Ext                   bool          // 通过 /api/v1 接入的
@@ -97,12 +102,12 @@ func newEngine() *Engine {
 
 func (e *Engine) probe(it Item) (bool, int, string) {
 	t0 := time.Now()
-	ms := func() int { return int(time.Since(t0).Milliseconds()) }
+	ms := func() int { return max(1, int(time.Since(t0).Milliseconds())) }
 	switch it.Kind {
 	case "tcp":
 		c, err := net.DialTimeout("tcp", it.Target, 4*time.Second)
 		if err != nil {
-			return false, ms(), "连不上 " + it.Target
+			return false, ms(), tr("连不上 {0}", it.Target)
 		}
 		c.Close()
 		return true, ms(), ""
@@ -113,14 +118,20 @@ func (e *Engine) probe(it Item) (bool, int, string) {
 		if st, ok := launchdState()[it.Label]; ok && st.PID > 0 {
 			return true, 0, ""
 		}
-		return false, 0, "进程没在运行"
+		return false, 0, tr("进程没在运行")
 	case "exit0":
 		if st, ok := launchdState()[it.Label]; ok && st.Exit == "0" {
 			return true, 0, ""
 		} else if ok {
-			return false, 0, "上次退出码 " + st.Exit
+			return false, 0, tr("上次退出码 {0}", st.Exit)
 		}
-		return false, 0, "launchd 里没有这个任务"
+		return false, 0, tr("launchd 里没有这个任务")
+	}
+	if it.Kind == "cams" || it.Kind == "subs" || it.Kind == "traffic" {
+		if err := pageProbe(it.Kind); err != nil {
+			return false, ms(), shortErr(err)
+		}
+		return true, ms(), ""
 	}
 	if it.Kind == "docker" {
 		return dock.probe(it)
@@ -128,7 +139,7 @@ func (e *Engine) probe(it Item) (bool, int, string) {
 	if known, ok, msg := privProbe(it); known {
 		return ok, ms(), msg
 	}
-	return false, 0, "未知检查类型"
+	return false, 0, tr("未知检查类型")
 }
 
 func httpProbe(cl *http.Client, it Item) (bool, string) {
@@ -152,20 +163,20 @@ func shortErr(err error) string {
 	s := err.Error()
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
-		return "超时"
+		return tr("超时")
 	}
 	if i := strings.LastIndex(s, ": "); i >= 0 {
 		s = s[i+2:]
 	}
 	switch s {
 	case "connection refused":
-		return "对方拒绝连接，可能没在运行"
+		return tr("对方拒绝连接，可能没在运行")
 	case "no route to host":
-		return "到不了这个地址"
+		return tr("到不了这个地址")
 	case "no such host":
-		return "找不到这个域名"
+		return tr("找不到这个域名")
 	case "EOF", "connection reset by peer":
-		return "对方中断了连接"
+		return tr("对方中断了连接")
 	}
 	return s
 }
@@ -332,9 +343,9 @@ func (e *Engine) checkStale(now time.Time) {
 		if now.Sub(from) <= limit {
 			continue
 		}
-		msg := "探针超过 3 分钟没有上报"
+		msg := tr("探针超过 3 分钟没有上报")
 		if it.Ext {
-			msg = "未按时上报，上次是 " + seen.Format("01-02 15:04")
+			msg = tr("未按时上报，上次是 {0}", seen.Format("01-02 15:04"))
 		}
 		if e.record(it, false, 0, msg) {
 			hub.send("c", it.ID)
@@ -477,7 +488,7 @@ func sendFeishuCardOnce(card []byte) error {
 	}
 	var c feishuCfg
 	if err := json.Unmarshal(b, &c); err != nil || c.AppID == "" || (len(c.ReceiveIDs) == 0 && len(c.ChatIDs) == 0) {
-		return fmt.Errorf("feishu.json 无效")
+		return errors.New(tr("feishu.json 无效"))
 	}
 	fsMu.Lock()
 	if fsToken == "" || time.Now().After(fsExpire) {
@@ -490,7 +501,7 @@ func sendFeishuCardOnce(card []byte) error {
 		if err := feishuPost("https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal", nil,
 			map[string]string{"app_id": c.AppID, "app_secret": c.AppSecret}, &r); err != nil || r.Code != 0 {
 			fsMu.Unlock()
-			return fmt.Errorf("取飞书 token 失败: %v %s", err, r.Msg)
+			return errors.New(tr("取飞书 token 失败: {0} {1}", err, r.Msg))
 		}
 		fsToken, fsExpire = r.Token, time.Now().Add(time.Duration(max(r.Expire-300, 60))*time.Second)
 	}
@@ -510,7 +521,7 @@ func sendFeishuCardOnce(card []byte) error {
 			map[string]string{"authorization": "Bearer " + tk},
 			map[string]any{"receive_id": id, "msg_type": "interactive", "content": string(card)}, &r)
 		if err == nil && r.Code != 0 {
-			err = fmt.Errorf("发送失败 code=%d %s", r.Code, r.Msg)
+			err = errors.New(tr("发送失败 code={0} {1}", r.Code, r.Msg))
 		}
 		if err != nil && first == nil {
 			first = err

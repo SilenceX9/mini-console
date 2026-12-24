@@ -40,27 +40,27 @@ func byMem(u Usage) float64 { return float64(u.MB) }
 const diskLowGB = 20
 
 var peakRules = []peakRule{
-	{"cpu", "CPU 高负载", "%", 60, false, func(l Live, _ SysInfo) float64 { return l.CPU }, func(v float64) bool { return v >= 85 }, byCPU},
-	{"gpu", "GPU 高负载", "%", 120, false, func(l Live, _ SysInfo) float64 { return l.GPU }, func(v float64) bool { return v >= 90 }, byGPU},
-	{"mem", "内存偏紧", "%", 60, false, func(l Live, _ SysInfo) float64 {
+	{"cpu", "CPU 高负载", "%", 60, false, func(l Live, _ SysInfo) float64 { return l.CPU }, func(v float64) bool { return v >= 85 }, byCPU},  // i18n:ok
+	{"gpu", "GPU 高负载", "%", 120, false, func(l Live, _ SysInfo) float64 { return l.GPU }, func(v float64) bool { return v >= 90 }, byGPU}, // i18n:ok
+	{"mem", "内存偏紧", "%", 60, false, func(l Live, _ SysInfo) float64 { // i18n:ok
 		if l.Press < 2 {
 			return -1
 		}
 		return l.Mem
 	}, func(v float64) bool { return v >= 0 }, byMem},
-	{"memcrit", "内存严重不足", "%", 60, true, func(l Live, _ SysInfo) float64 {
+	{"memcrit", "内存严重不足", "%", 60, true, func(l Live, _ SysInfo) float64 { // i18n:ok
 		if l.Press < 4 {
 			return -1
 		}
 		return l.Mem
 	}, func(v float64) bool { return v >= 0 }, byMem},
-	{"heat", "过热降频", "°C", 120, true, func(l Live, _ SysInfo) float64 {
+	{"heat", "过热降频", "°C", 120, true, func(l Live, _ SysInfo) float64 { // i18n:ok
 		if l.Thermal < 2 {
 			return -1
 		}
 		return l.Hot
 	}, func(v float64) bool { return v >= 0 }, byCPU},
-	{"disk", "磁盘空间不足", " GB", 60, true, func(_ Live, s SysInfo) float64 {
+	{"disk", "磁盘空间不足", " GB", 60, true, func(_ Live, s SysInfo) float64 { // i18n:ok
 		if s.Disk < 0 || s.DiskFree >= diskLowGB {
 			return -1
 		}
@@ -184,7 +184,9 @@ func (p *peakLog) list() []Peak {
 	defer p.mu.Unlock()
 	out := []Peak{}
 	for i := len(p.items) - 1; i >= 0; i-- {
-		out = append(out, p.items[i])
+		x := p.items[i]
+		x.Name = tr(x.Name) // 存的是中文原名
+		out = append(out, x)
 	}
 	return out
 }
@@ -197,7 +199,7 @@ func (p *peakLog) active() []string {
 	for _, r := range peakRules {
 		for _, x := range p.items {
 			if r.alert && x.Kind == r.kind && x.End == 0 {
-				out = append(out, r.name)
+				out = append(out, tr(r.name))
 				break
 			}
 		}
@@ -209,16 +211,16 @@ func alertPeak(p Peak) {
 	if mutes.on("sys") {
 		return
 	}
-	text := fmt.Sprintf("当前 %.0f%s，已持续 %d 分钟以上", p.Max, p.Unit, max((p.Last-p.Start)/60, 1))
+	text := tr("当前 {0}{1}，已持续 {2} 分钟以上", fmt.Sprintf("%.0f", p.Max), p.Unit, max((p.Last-p.Start)/60, 1))
 	if p.Kind == "disk" {
-		text = fmt.Sprintf("只剩 %.0f GB", p.Max)
+		text = tr("只剩 {0} GB", fmt.Sprintf("%.0f", p.Max))
 	}
 	for i, u := range p.Top {
 		if i < 3 {
-			text += fmt.Sprintf("\n• %s：内存 %s，CPU %.0f%%", u.Name, fmtMB(u.MB), u.CPU)
+			text += "\n" + tr("• {0}：内存 {1}，CPU {2}%", u.Name, fmtMB(u.MB), fmt.Sprintf("%.0f", u.CPU))
 		}
 	}
-	out.add(Outgoing{Kind: "note", Title: "🟠 Mac mini " + p.Name, Color: "orange", Text: text})
+	out.add(Outgoing{Kind: "note", Title: "🟠 Mac mini " + tr(p.Name), Color: "orange", Text: text})
 }
 
 // ---------- 告警静音 ----------

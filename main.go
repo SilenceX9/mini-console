@@ -4,7 +4,6 @@
 package main
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -20,6 +19,8 @@ import (
 	"syscall"
 	"time"
 )
+
+var version = "dev" // 发版时由 -ldflags 填
 
 var (
 	home      = os.Getenv("HOME")
@@ -109,7 +110,7 @@ func iconOf(it Item) string {
 		switch {
 		case strings.Contains(n, "nas"):
 			return "hdd"
-		case strings.Contains(n, "book") || strings.Contains(n, "laptop") || strings.Contains(n, "笔记本"):
+		case strings.Contains(n, "book") || strings.Contains(n, "laptop") || strings.Contains(n, "笔记本"): // i18n:ok 按名字猜图标
 			return "laptop"
 		}
 		return "monitor"
@@ -118,7 +119,7 @@ func iconOf(it Item) string {
 }
 
 var svcIcon = map[string]string{"mlx": "cpu"}
-var groupIcon = map[string]string{"网络": "globe", "AI": "spark", "影视": "film", "设备": "hdd"}
+var groupIcon = map[string]string{"网络": "globe", "AI": "spark", "影视": "film", "设备": "hdd"} // i18n:ok
 
 const barN = 40
 
@@ -128,11 +129,11 @@ func msText(it Item, ms int) string {
 		return fmt.Sprintf("%d ms", ms)
 	}
 	if s := float64(ms) / 1000; s < 60 {
-		return fmt.Sprintf("%.1f 秒", s)
+		return tr("{0} 秒", fmt.Sprintf("%.1f", s))
 	} else if s < 3600 {
-		return fmt.Sprintf("%.1f 分钟", s/60)
+		return tr("{0} 分钟", fmt.Sprintf("%.1f", s/60))
 	} else {
-		return fmt.Sprintf("%.1f 小时", s/3600)
+		return tr("{0} 小时", fmt.Sprintf("%.1f", s/3600))
 	}
 }
 
@@ -141,7 +142,7 @@ func cards(host string) ([]Group, int) {
 	idx := map[string]int{}
 	bad := 0
 	for _, it := range allItems() {
-		c := Card{I: it, Icon: iconOf(it), Status: "unk", Pill: "检测中"}
+		c := Card{I: it, Icon: iconOf(it), Status: "unk", Pill: tr("检测中")}
 		if c.Icon == "" {
 			c.Icon = "layout"
 		}
@@ -149,12 +150,12 @@ func cards(host string) ([]Group, int) {
 		if n := len(ring); n > 0 {
 			last := ring[n-1]
 			if last.OK {
-				c.Status, c.Pill = "ok", "正常"
+				c.Status, c.Pill = "ok", tr("正常")
 				if last.MS > 0 {
 					c.Lat = msText(it, last.MS)
 				}
 			} else {
-				c.Status, c.Pill, c.Detail = "bad", "异常", last.Err
+				c.Status, c.Pill, c.Detail = "bad", tr("异常"), last.Err
 				bad++
 			}
 		}
@@ -162,9 +163,6 @@ func cards(host string) ([]Group, int) {
 			c.Detail = it.Note
 			if x, ok := extOf(it.ID); ok && x.Message != "" && x.Check == "" {
 				c.Detail = x.Message
-			}
-			if s := privDetail(it.ID); s != "" {
-				c.Detail = s
 			}
 		}
 		if u, ok := usageOf(it.ID); ok {
@@ -175,7 +173,7 @@ func cards(host string) ([]Group, int) {
 			c.CanRestart = !it.NoRestart
 		}
 		if u := eng.uptime(it.ID); u >= 0 {
-			c.Up = fmt.Sprintf("%.1f%%", u)
+			c.Up = trimPct(u)
 		}
 		start := len(ring) - barN
 		for i := 0; i < barN; i++ {
@@ -185,16 +183,16 @@ func cards(host string) ([]Group, int) {
 				continue
 			}
 			r := ring[j]
-			cls, tip := "g", time.Unix(r.T, 0).Format("01-02 15:04:05")+" 正常"
+			cls, tip := "g", time.Unix(r.T, 0).Format("01-02 15:04:05")+" "+tr("正常")
 			if !r.OK {
-				cls, tip = "r", time.Unix(r.T, 0).Format("01-02 15:04:05")+" 失败："+r.Err
+				cls, tip = "r", tr("{0} 失败：{1}", time.Unix(r.T, 0).Format("01-02 15:04:05"), r.Err)
 			} else if r.MS > 0 {
 				tip += " · " + msText(it, r.MS)
 			}
 			c.Bars = append(c.Bars, Bar{cls, tip})
 		}
 		if it.LinkPort > 0 {
-			c.Link = fmt.Sprintf("http://%s:%d/", host, it.LinkPort)
+			c.Link = linkOf(&it, host)
 		} else if it.Page != "" {
 			c.Link = it.Page
 		}
@@ -216,11 +214,18 @@ type view struct {
 	Tab, Sum, SumCls, Host, Msg, Token, Title, Text string
 	Groups                                          []Group
 	Boot                                            template.JS
-	Model, MStatus, MPill                           string
+	Model                                           string
 	Models                                          []string
-	PrivView
-	Svc *Item
-	Dev string // 这一页是哪台设备
+	Svc                                             *Item
+	Dev                                             string // 这一页是哪台设备
+}
+
+// 「打开」的地址；服务在别的机器上就用它的地址
+func linkOf(it *Item, host string) string {
+	if it.LinkHost != "" {
+		host = it.LinkHost
+	}
+	return fmt.Sprintf("http://%s:%d/", host, it.LinkPort)
 }
 
 func hostOf(r *http.Request) string {
@@ -243,13 +248,13 @@ func summary() (string, string) {
 	}
 	switch {
 	case bad > 0:
-		return fmt.Sprintf("%d 个异常", bad), "bad"
+		return tr("{0} 个异常", bad), "bad"
 	case unk == len(allItems()):
-		return "检测中", ""
+		return tr("检测中"), ""
 	case len(peaks.active()) > 0:
 		return peaks.active()[0], "warn"
 	}
-	return "全部正常", "ok"
+	return tr("全部正常"), "ok"
 }
 
 func render(w http.ResponseWriter, name string, v view) {
@@ -270,7 +275,7 @@ func auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		safeHeaders(w)
 		if strings.HasPrefix(r.URL.Path, "/api/agent/") { // AI 助手 用独立的 Bearer token
-			if agentToken == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+agentToken)) != 1 {
+			if !hasToken(r, "agent-token") {
 				http.Error(w, "unauthorized", 401)
 				return
 			}
@@ -283,14 +288,14 @@ func auth(next http.Handler) http.Handler {
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/v1/") && !readPath(r.URL.Path) { // 别的服务接入用
 			if !ingestAuth(r) && !(devTokenPath(r.URL.Path) && devTokens.owner(r) != "") {
-				apiErr(w, 401, "令牌不对，见 data/ingest-token")
+				apiErr(w, 401, tr("令牌不对，见 data/ingest-token"))
 				return
 			}
 			next.ServeHTTP(w, r)
 			return
 		}
 		if r.URL.Path == "/api/push" { // 探针用 Bearer token
-			if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+pushToken)) != 1 {
+			if !hasToken(r, "push-token") {
 				http.Error(w, "unauthorized", 401)
 				return
 			}
@@ -309,7 +314,7 @@ func auth(next http.Handler) http.Handler {
 			return
 		}
 		if r.Method == "POST" && !sameOrigin(r) { // 防跨站伪造：Origin/Referer 必须和 Host 一致
-			http.Error(w, "来源不对", 403)
+			http.Error(w, tr("来源不对"), 403)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -330,6 +335,10 @@ func jsonOut(w http.ResponseWriter, v any) {
 }
 
 func main() {
+	if len(os.Args) == 1 {
+		applyRestore() // 要在读任何数据之前
+	}
+	loadLang()                                      // 子命令和上报端的提示也要翻
 	if len(os.Args) > 1 && os.Args[1] == "device" { // 当作 Mac 上报端用
 		deviceMain(os.Args[2:])
 		return
@@ -339,11 +348,13 @@ func main() {
 	}
 	firstRun()
 	loadConfig()
+	addPages()
 	loadExts()
 	out = newOutbox(filepath.Join(dataDir, "outbox.json"))
 	eng = newEngine()
 	if os.Getenv("CONSOLE_PREVIEW") == "" { // 本地预览：不探测、不告警，只看页面
 		eng.run()
+		startPages()
 		go dock.loop()
 		hass.load()
 		hass.start()
@@ -353,20 +364,25 @@ func main() {
 		signal.Notify(c, syscall.SIGTERM, os.Interrupt)
 		<-c
 		hass.stop()
-		saveExts()
-		eng.save()
-		hist.save(metricsFile())
-		meter.save(powerPath())
-		peaks.save()
-		loads.save(usageFile())
-		whos.save(whoFile())
+		saveAll()
 		os.Exit(0)
 	}()
 	loadAgentToken()
+	mux := routes()
+	go sysLoop()
+	go logLoop()
+	log.Printf("mini-console on %s", listen)
+	srv := &http.Server{Addr: listen, Handler: auth(mux), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	log.Fatal(srv.ListenAndServe())
+}
+
+func routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	registerAgent(mux)
 	registerNotify(mux)
+	registerBackup(mux)
 	registerLLM(mux)
+	registerPages(mux)
 	registerExport(mux)
 	privRegister(mux)
 	registerWeb(mux)
@@ -376,14 +392,13 @@ func main() {
 	registerPower(mux)
 	registerIngest(mux)
 	registerDevice(mux)
-	go sysLoop()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				http.NotFound(w, r)
 				return
 			}
-			missing(w, "没有这个页面")
+			missing(w, tr("没有这个页面"))
 			return
 		}
 		boot, _ := json.Marshal(buildState(hostOf(r)))
@@ -395,7 +410,7 @@ func main() {
 	mux.HandleFunc("/s/", func(w http.ResponseWriter, r *http.Request) {
 		it := itemByID(strings.TrimPrefix(r.URL.Path, "/s/"))
 		if it == nil {
-			missing(w, "没有这个服务，可能已经移除") // 多半是旧链接
+			missing(w, tr("没有这个服务，可能已经移除")) // 多半是旧链接
 			return
 		}
 		if parentOf(it.ID) != "" {
@@ -420,7 +435,5 @@ func main() {
 		}
 		fmt.Fprintln(w, "ok")
 	})
-	log.Printf("mini-console on %s", listen)
-	srv := &http.Server{Addr: listen, Handler: auth(mux), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
-	log.Fatal(srv.ListenAndServe())
+	return mux
 }

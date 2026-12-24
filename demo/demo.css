@@ -1,0 +1,11 @@
+.demobar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:6px;padding:6px 6px 6px 14px;border:1px solid #ffffff1f;border-radius:999px;background:#17191df2;box-shadow:0 8px 30px #0008;font-size:13px;white-space:nowrap}
+.demobar span{color:#9aa0a8;margin-right:4px}
+.demobar button,.demobar a{height:32px;padding:0 12px;border:0;border-radius:999px;background:#ffffff14;color:#e8eaed;font:inherit;display:inline-flex;align-items:center;text-decoration:none;cursor:pointer}
+.demobar button:hover,.demobar a:hover{background:#ffffff24}
+.demobar button:disabled{opacity:.45;cursor:default}
+.demobar .p{background:#e8eaed;color:#111}
+.demobar .p:hover{background:#fff}
+body{padding-bottom:72px}
+@media(max-width:480px){.demobar{padding-left:10px;font-size:12px}.demobar button,.demobar a{padding:0 10px}}
+.toasts{bottom:76px}
+body:has(.shade) .demobar,body:has([aria-modal=true]) .demobar{display:none}

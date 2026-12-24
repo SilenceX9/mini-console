@@ -31,6 +31,8 @@ func ingestServer(t *testing.T) http.Handler {
 	peaks = &peakLog{since: map[string]int64{}, usage: allUsage, alert: alertPeak}
 	eng = newEngine()
 	mux := http.NewServeMux()
+	registerNotify(mux)
+	registerPages(mux)
 	registerIngest(mux)
 	registerWeb(mux)
 	registerDetail(mux)
@@ -255,6 +257,7 @@ func TestLoadHist(t *testing.T) {
 }
 
 func TestNavAreas(t *testing.T) {
+	addPages()
 	as := navAreas("subs", nil)
 	n, on := 0, 0
 	for _, a := range as {
@@ -273,7 +276,7 @@ func TestNavAreas(t *testing.T) {
 		kids += len(f.Kids)
 	}
 	want := 0
-	if _, ok := ownTabs["/subs"]; ok {
+	if pageItem("/subs") != nil {
 		want = 1
 	}
 	if n != len(allItems())-kids || on != want || as[0].Name != "网络" {

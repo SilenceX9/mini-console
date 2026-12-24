@@ -170,6 +170,9 @@ func (s *procSampler) sample(memEvery time.Duration) {
 	}
 	for _, u := range inst { // 历史曲线自己会按格求平均，要喂真实值
 		if u.ID != "" {
+			if isLLM(u.ID) {
+				llmIdle.usage(u, now)
+			}
 			loads.add(u.ID, now.Unix(), [loadN]float64{u.CPU, u.GPU, float64(u.MB)})
 		}
 	}
@@ -273,7 +276,7 @@ func sysLoop() {
 		}
 	}()
 	var win liveAvg
-	prev, last := readRaw(true), time.Now()
+	prev, last := readRaw(true, true), time.Now()
 	for range time.Tick(time.Second) {
 		if viewers.Load() == 0 && time.Since(prev.at) < idleGap-200*time.Millisecond {
 			continue
@@ -283,11 +286,14 @@ func sysLoop() {
 			gap = 1500 * time.Millisecond // 等于隔一秒读一次传感器
 		}
 		sensors := time.Since(last) >= gap
-		cur := readRaw(sensors)
+		cur := readRaw(sensors, sensors && viewers.Load() > 0)
 		if sensors {
 			last = time.Now()
 		} else {
-			cur.sysW, cur.fan, cur.fanMax, cur.hot, cur.avgT, cur.ssd, cur.units = prev.sysW, prev.fan, prev.fanMax, prev.hot, prev.avgT, prev.ssd, prev.units
+			cur.sysW, cur.fan, cur.fanMax, cur.hot, cur.avgT, cur.ssd = prev.sysW, prev.fan, prev.fanMax, prev.hot, prev.avgT, prev.ssd
+		}
+		if cur.units == nil {
+			cur.units = prev.units
 		}
 		took := cur.at.Sub(prev.at)
 		if took > 10*time.Second { // 机器睡过或被挂起，这一段的平均没有意义
@@ -414,5 +420,5 @@ func registerSys(mux *http.ServeMux) {
 	mux.HandleFunc("/api/resources", func(w http.ResponseWriter, r *http.Request) {
 		noStoreJSON(w, r, map[string]any{"sys": sysSnapshot(), "live": liveSnapshot(), "top": topView(allUsage())})
 	})
-	log.Printf("整机指标：有人看时每秒采样，平时 5 秒，%d 核", runtime.NumCPU())
+	log.Print(tr("整机指标：有人看时每秒采样，平时 5 秒，{0} 核", runtime.NumCPU()))
 }

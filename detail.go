@@ -131,20 +131,28 @@ const detailHours = 7 * 24
 func checkHow(it Item) string {
 	switch it.Kind {
 	case "tcp":
-		return "连接 " + it.Target
+		return tr("连接 {0}", it.Target)
 	case "http":
-		return "请求 " + it.Target
+		return tr("请求 {0}", it.Target)
 	case "launchd":
-		return "看进程是否在运行"
+		return tr("看进程是否在运行")
 	case "docker":
-		return "看容器状态和它自带的健康检查"
+		return tr("看容器状态和它自带的健康检查")
 	case "exit0":
-		return "看定时任务上次退出码"
+		return tr("看定时任务上次退出码")
 	case "push":
 		if it.Ext {
-			return "服务自行上报"
+			return tr("服务自行上报")
 		}
-		return "探针每分钟上报"
+		return tr("探针每分钟上报")
+	}
+	switch it.Kind {
+	case "cams":
+		return tr("读 go2rtc 的接口")
+	case "subs":
+		return tr("看能不能拿到用量")
+	case "traffic":
+		return tr("看采集有没有中断")
 	}
 	return privHow(it)
 }
@@ -252,7 +260,7 @@ func registerDetail(mux *http.ServeMux) {
 	mux.HandleFunc("/check", func(w http.ResponseWriter, r *http.Request) {
 		it := itemByID(r.FormValue("id"))
 		if r.Method != "POST" || it == nil {
-			http.Error(w, "不允许", 400)
+			http.Error(w, tr("不允许"), 400)
 			return
 		}
 		jsonOut(w, checkNow(*it))

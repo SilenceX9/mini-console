@@ -97,7 +97,7 @@ func appName(comm string) string {
 		return path.Base(comm[:i])
 	}
 	if comm == "" {
-		return "其他进程"
+		return tr("其他进程")
 	}
 	return path.Base(comm)
 }
@@ -121,7 +121,7 @@ func groupProcs(m map[int]Proc, svcPID map[int]string) []Usage {
 			id = rootProcs[name]
 		}
 		if pid == os.Getpid() {
-			id, name = "", "控制台"
+			id, name = "", tr("控制台")
 		}
 		if id != "" {
 			if it := itemByID(id); it != nil {

@@ -2,12 +2,16 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -16,14 +20,14 @@ const selfLabel = "ai.mini-console"
 func readSecret(n string) string {
 	b, err := os.ReadFile(filepath.Join(dataDir, n))
 	if err != nil && !os.IsNotExist(err) { // 读不到和不存在是两回事，别把原来的密码换掉
-		log.Fatalf("读不到 %s：%v", filepath.Join(dataDir, n), err)
+		log.Fatal(tr("读不到 {0}：{1}", filepath.Join(dataDir, n), err))
 	}
 	return strings.TrimSpace(string(b))
 }
 
 func makeSecret(n, v string) string {
 	if err := os.WriteFile(filepath.Join(dataDir, n), []byte(v+"\n"), 0o600); err != nil {
-		log.Fatalf("写不了 %s：%v", filepath.Join(dataDir, n), err)
+		log.Fatal(tr("写不了 {0}：{1}", filepath.Join(dataDir, n), err))
 	}
 	return v
 }
@@ -34,7 +38,7 @@ func firstRun() {
 	}
 	if password = readSecret("password"); password == "" {
 		password = makeSecret("password", randHex(8))
-		log.Printf("第一次启动，已生成登录密码，在 %s", filepath.Join(dataDir, "password"))
+		log.Print(tr("第一次启动，已生成登录密码，在 {0}", filepath.Join(dataDir, "password")))
 	}
 	for n, p := range map[string]*string{"push-token": &pushToken, "read-token": &readToken} {
 		if *p = readSecret(n); *p == "" {
@@ -45,6 +49,9 @@ func firstRun() {
 
 func setupMain(cmd string) bool {
 	log.SetFlags(0)
+	if cmd == "install" || cmd == "uninstall" || cmd == "password" {
+		keepEnv()
+	}
 	switch cmd {
 	case "install":
 		installSelf()
@@ -53,14 +60,51 @@ func setupMain(cmd string) bool {
 		if err := os.Remove(filepath.Join(home, "Library/LaunchAgents", selfLabel+".plist")); err != nil && !os.IsNotExist(err) {
 			log.Fatal(err)
 		}
-		log.Printf("已停止并取消开机自启。数据还在 %s，不要了可以自己删", filepath.Dir(dataDir))
+		log.Print(tr("已停止并取消开机自启。数据还在 {0}，不要了可以自己删", filepath.Dir(dataDir)))
+	case "translate": // 列出某种语言还没翻的句子，直接是可以粘进文件的 JSON
+		if len(os.Args) < 3 {
+			log.Fatal("usage: mini-console translate <code>")
+		}
+		miss := untranslated(os.Args[2])
+		b, _ := json.MarshalIndent(miss, "", " ")
+		fmt.Println(strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&").Replace(string(b)))
+		log.Printf("%d missing in web/i18n/%s.json", len(miss), os.Args[2])
+	case "version":
+		fmt.Println(version)
 	case "password":
 		firstRun()
 		fmt.Println(password)
 	default:
-		log.Fatalf("不认识的命令 %s。可用：install、uninstall、password、device；不带命令就直接运行", cmd)
+		log.Fatal(tr("不认识的命令 {0}。可用：install、uninstall、password、version、device；不带命令就直接运行", cmd))
 	}
 	return true
+}
+
+// 升级、卸载、查密码时沿用安装时设的数据目录和监听地址，不用每次重新带上环境变量
+func keepEnv() {
+	old, err := os.ReadFile(filepath.Join(home, "Library/LaunchAgents", selfLabel+".plist"))
+	if err != nil {
+		return
+	}
+	changed := false
+	for _, k := range []string{"CONSOLE_DATA", "CONSOLE_LISTEN"} {
+		m := regexp.MustCompile("<key>" + k + "</key><string>([^<]*)</string>").FindSubmatch(old)
+		if m != nil && os.Getenv(k) == "" {
+			os.Setenv(k, strings.NewReplacer("&lt;", "<", "&gt;", ">", "&amp;", "&").Replace(string(m[1])))
+			changed = true
+		}
+	}
+	if self, err := os.Executable(); changed && err == nil {
+		log.Fatal(syscall.Exec(self, os.Args, os.Environ())) // 这两项在启动时就读好了，重新来一遍
+	}
+}
+
+func dialSelf(port string) bool {
+	c, err := net.DialTimeout("tcp", "127.0.0.1:"+port, time.Second)
+	if err == nil {
+		c.Close()
+	}
+	return err == nil
 }
 
 func installSelf() {
@@ -88,7 +132,7 @@ func installSelf() {
 			log.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(bin, "report"), reportSh, 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "report"), trScript(reportSh), 0o755); err != nil {
 		log.Fatal(err)
 	}
 	firstRun()
@@ -100,6 +144,13 @@ func installSelf() {
 			env += "<key>" + k + "</key><string>" + esc(v) + "</string>"
 		}
 	}
+	dom := fmt.Sprintf("gui/%d", os.Getuid())
+	exec.Command("/bin/launchctl", "bootout", dom+"/"+selfLabel).Run()
+	time.Sleep(time.Second)
+	port := portOf(listen)
+	if dialSelf(port) {
+		log.Fatal(tr("端口 {0} 已被别的程序占用。换一个端口再装，例如 CONSOLE_LISTEN=:8781", port))
+	}
 	plist := filepath.Join(home, "Library/LaunchAgents", selfLabel+".plist")
 	body := `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -110,12 +161,14 @@ func installSelf() {
 	if err := os.WriteFile(plist, []byte(body), 0o644); err != nil {
 		log.Fatal(err)
 	}
-	dom := fmt.Sprintf("gui/%d", os.Getuid())
-	exec.Command("/bin/launchctl", "bootout", dom+"/"+selfLabel).Run()
-	time.Sleep(time.Second)
 	if out, err := exec.Command("/bin/launchctl", "bootstrap", dom, plist).CombinedOutput(); err != nil {
-		log.Fatalf("启动失败：%v %s", err, out)
+		log.Fatal(tr("启动失败：{0} {1}", err, out))
 	}
-	port := portOf(listen)
-	log.Printf("已在后台运行，开机自动启动。\n  打开  http://127.0.0.1:%s\n  密码  %s\n  数据  %s", port, password, dataDir)
+	for i := 0; !dialSelf(port); i++ {
+		if i == 60 { // 新程序第一次运行会被系统查一遍签名，可能要十几秒
+			log.Fatal(tr("装好了但没启动起来，看日志：{0}", logf))
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	log.Print(tr("已在后台运行，开机自动启动。\n  打开  http://127.0.0.1:{0}\n  密码  {1}\n  数据  {2}", port, password, dataDir))
 }

@@ -1,0 +1,35 @@
+# Static demo with sample data on GitHub Pages. Turn it on once in Settings > Pages > Source: GitHub Actions.
+name: Demo
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  demo:
+    runs-on: macos-15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: go run -tags demo . demo _site "${{ steps.pages.outputs.base_path }}"
+        env:
+          DEMO_REPO: ${{ github.server_url }}/${{ github.repository }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

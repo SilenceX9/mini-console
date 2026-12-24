@@ -27,8 +27,8 @@ type rawSample struct {
 	units                              []float64 // GB/s，顺序见 native.c 的 UNITS
 }
 
-// sensors=false 时不读温度/功耗/风扇和各单元流量（最慢的两步，占采样开销的大半），由调用方沿用上次的值
-func readRaw(sensors bool) rawSample {
+// sensors=false 时不读温度/功耗/风扇和各单元流量（最慢的两步，占采样开销的大半），由调用方沿用上次的值。units 单独控制：没人看时不读，它不进历史
+func readRaw(sensors, units bool) rawSample {
 	var c C.mc_sample
 	flag := C.int(0)
 	if sensors {
@@ -45,7 +45,7 @@ func readRaw(sensors bool) rawSample {
 	if r.gpu, r.gpuW = gpuDelta(0); r.gpu < 0 {
 		r.gpu = float64(c.gpu_inst)
 	}
-	if sensors {
+	if units {
 		var u [C.MC_UNITS]C.double
 		C.mc_units(&u[0])
 		for _, v := range u {

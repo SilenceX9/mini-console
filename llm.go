@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,13 +18,14 @@ import (
 )
 
 type LLM struct {
-	Type  string `json:"type"` // ollama mlx openai
-	URL   string `json:"url"`
-	Model string `json:"model"` // 默认用哪个；空 = 自动
-	Label string `json:"label"` // launchd 标签：有了它能看日志、能重启
+	Type        string `json:"type"` // ollama mlx openai
+	URL         string `json:"url"`
+	Model       string `json:"model"`        // 默认用哪个；空 = 自动
+	Label       string `json:"label"`        // launchd 标签：有了它能看日志、能重启
+	IdleMinutes int    `json:"idle_minutes"` // 闲置多少分钟后释放内存，只用于 mlx；0 = 关
 }
 
-const mlxSleepNote = "模型未加载。收到请求时自动加载，回答会多等几秒。"
+const mlxSleepNote = "模型未加载。收到请求时自动加载，回答会多等几秒。" // i18n:ok
 
 func (l LLM) base() string { return strings.TrimRight(l.URL, "/") }
 
@@ -138,8 +140,13 @@ var (
 func refreshSleep() {
 	m := map[string]string{}
 	if cfg.LLM.URL != "" && cfg.LLM.Type != "openai" {
-		if up, loaded := cfg.LLM.state(); up && loaded == "" {
-			m["mlx"] = mlxSleepNote
+		if up, loaded := cfg.LLM.state(); up {
+			if loaded == "" {
+				m["mlx"] = tr(mlxSleepNote)
+			}
+			if llmIdle.due(loaded, time.Duration(cfg.LLM.IdleMinutes)*time.Minute, time.Now()) {
+				go releaseLLM(cfg.LLM)
+			}
 		}
 	}
 	privSleep(m)
@@ -157,28 +164,51 @@ func sleeping(id string) string {
 func registerLLM(mux *http.ServeMux) {
 	mux.HandleFunc("/mlx", func(w http.ResponseWriter, r *http.Request) {
 		if cfg.LLM.URL == "" {
-			missing(w, "还没有配置本地模型")
+			missing(w, tr("还没有配置本地模型"))
 			return
 		}
 		up, loaded := cfg.LLM.state()
-		v := view{Tab: "mlx", MStatus: "ok", MPill: "已加载", Host: cfg.LLM.base()}
+		v := view{Tab: "mlx", Svc: itemByID("mlx")}
+		if v.Svc == nil {
+			missing(w, tr("还没有配置本地模型"))
+			return
+		}
 		if up {
 			v.Models = cfg.LLM.models()
 		}
 		switch {
 		case !up:
-			v.Model, v.MStatus, v.MPill = "服务没响应", "bad", "异常"
+			v.Model = tr("服务没响应")
 		case loaded == "":
-			v.Model, v.MStatus, v.MPill = filepath.Base(cfg.LLM.pick("", "", v.Models))+" · 发送时自动加载，首个回答会多等几秒", "unk", "休眠中"
+			v.Model = tr("{0}，发送后自动加载", filepath.Base(cfg.LLM.pick("", "", v.Models)))
 		default:
 			v.Model = filepath.Base(loaded)
-			if cfg.LLM.Type == "openai" {
-				v.MPill = "正常"
-			}
 		}
 		render(w, "mlx", v)
 	})
 	mux.HandleFunc("/mlx/run", runLLM)
+}
+
+// 前几轮的文字。图片不重发，太占内存
+func chatHistory(s string) ([]any, error) {
+	out := []any{}
+	if s == "" {
+		return out, nil
+	}
+	var l []struct {
+		Role    string `json:"role"`
+		Content string `json:"content"`
+	}
+	if err := json.Unmarshal([]byte(s), &l); err != nil || len(l) > 20 {
+		return nil, errors.New("history")
+	}
+	for _, x := range l {
+		if x.Role != "user" && x.Role != "assistant" {
+			return nil, errors.New("history")
+		}
+		out = append(out, map[string]any{"role": x.Role, "content": cut(x.Content, 4000)})
+	}
+	return out, nil
 }
 
 func runLLM(w http.ResponseWriter, r *http.Request) {
@@ -188,13 +218,13 @@ func runLLM(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 25<<20)
 	if err := r.ParseMultipartForm(25 << 20); err != nil {
-		jsonOut(w, map[string]any{"error": "上传失败：" + err.Error()})
+		jsonOut(w, map[string]any{"error": tr("上传失败：{0}", err.Error())})
 		return
 	}
 	prompt := strings.TrimSpace(r.FormValue("prompt"))
 	mt, _ := strconv.Atoi(r.FormValue("max_tokens"))
 	if prompt == "" || mt < 16 || mt > 4096 {
-		jsonOut(w, map[string]any{"error": "参数不对"})
+		jsonOut(w, map[string]any{"error": tr("参数不对")})
 		return
 	}
 	var content any = prompt
@@ -204,6 +234,12 @@ func runLLM(w http.ResponseWriter, r *http.Request) {
 		content = []any{map[string]any{"type": "text", "text": prompt},
 			map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:" + imageType(b) + ";base64," + base64.StdEncoding.EncodeToString(b)}}}
 	}
+	msgs, err := chatHistory(r.FormValue("history"))
+	if err != nil {
+		jsonOut(w, map[string]any{"error": tr("参数不对")})
+		return
+	}
+	llmIdle.touch()
 	up, loaded := cfg.LLM.state()
 	var all []string
 	if up && (loaded == "" || r.FormValue("model") != "") {
@@ -211,10 +247,10 @@ func runLLM(w http.ResponseWriter, r *http.Request) {
 	}
 	model := cfg.LLM.pick(r.FormValue("model"), loaded, all)
 	if !up || model == "" {
-		jsonOut(w, map[string]any{"error": "本地模型服务没有响应"})
+		jsonOut(w, map[string]any{"error": tr("本地模型服务没有响应")})
 		return
 	}
-	body, _ := json.Marshal(map[string]any{"model": model, "max_tokens": mt, "messages": []any{map[string]any{"role": "user", "content": content}}})
+	body, _ := json.Marshal(map[string]any{"model": model, "max_tokens": mt, "messages": append(msgs, map[string]any{"role": "user", "content": content})})
 	// 页面点了停止或关掉时，一起取消对模型的请求，别让它白跑
 	req, _ := http.NewRequestWithContext(r.Context(), "POST", cfg.LLM.base()+"/v1/chat/completions", bytes.NewReader(body))
 	req.Header.Set("content-type", "application/json")
@@ -239,5 +275,5 @@ func runLLM(w http.ResponseWriter, r *http.Request) {
 		jsonOut(w, map[string]any{"error": fmt.Sprintf("HTTP %d %s", resp.StatusCode, cut(string(b), 300))})
 		return
 	}
-	jsonOut(w, map[string]any{"text": o.Choices[0].Message.Content, "tokens": o.Usage.CompletionTokens})
+	jsonOut(w, map[string]any{"text": o.Choices[0].Message.Content, "tokens": o.Usage.CompletionTokens, "model": filepath.Base(model)})
 }

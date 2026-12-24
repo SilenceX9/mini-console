@@ -6,6 +6,13 @@
   ],
   "services": [
     { "id": "web", "name": "My site", "group": "Web", "check": "http", "target": "http://127.0.0.1:3000/", "expect": 200, "every": 60, "label": "com.example.web", "port": 3000 },
+    { "id": "searxng", "name": "SearXNG", "group": "Web", "check": "http", "target": "http://127.0.0.1:8080/", "port": 8080,
+      "query": { "url": "http://127.0.0.1:8080/search?format=json&q={q}", "hint": "Search the web", "list": "results", "title": "title", "link": "url", "detail": "content", "time": "publishedDate", "group": "engine" } },
+    { "id": "cameras", "name": "Cameras", "group": "Home",
+      "cameras": { "url": "http://127.0.0.1:1984", "rtsp": "rtsp://192.168.1.20:8554", "viewers": { "192.168.1.30": "Living room TV" } } },
+    { "id": "plans", "name": "Subscriptions", "group": "Network", "subscriptions": { "clash": "http://127.0.0.1:9090", "secret": "" } },
+    { "id": "traffic", "name": "Traffic", "group": "Network",
+      "traffic": { "clash": "http://127.0.0.1:9090", "secret": "", "devices": { "192.168.1.30": "TV", "192.168.1.31": "iPhone" } } },
     { "id": "db", "name": "Postgres", "group": "Data", "check": "tcp", "target": "127.0.0.1:5432" },
     { "id": "backup", "name": "Nightly backup", "group": "Jobs", "check": "job", "label": "com.example.backup" }
   ],

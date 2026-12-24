@@ -136,7 +136,7 @@ func registerAgent(mux *http.ServeMux) {
 	mux.HandleFunc("/api/agent/probe", func(w http.ResponseWriter, r *http.Request) {
 		it := itemByID(r.URL.Query().Get("id"))
 		if it == nil {
-			http.Error(w, "没有这个服务", 404)
+			http.Error(w, tr("没有这个服务"), 404)
 			return
 		}
 		if it.Kind == "push" {
@@ -144,7 +144,7 @@ func registerAgent(mux *http.ServeMux) {
 			if n := len(ring); n > 0 && ring[n-1].OK {
 				fmt.Fprintln(w, "ok|0|")
 			} else {
-				fmt.Fprintln(w, "bad|0|探针上报型，等探针下一次上报")
+				fmt.Fprintln(w, tr("bad|0|探针上报型，等探针下一次上报"))
 			}
 			return
 		}
@@ -158,7 +158,7 @@ func registerAgent(mux *http.ServeMux) {
 	mux.HandleFunc("/api/agent/log", func(w http.ResponseWriter, r *http.Request) {
 		it := itemByID(r.URL.Query().Get("id"))
 		if it == nil || it.Label == "" {
-			http.Error(w, "没有这个服务或它没有日志", 404)
+			http.Error(w, tr("没有这个服务或它没有日志"), 404)
 			return
 		}
 		n, _ := strconv.Atoi(r.URL.Query().Get("n"))
@@ -167,7 +167,7 @@ func registerAgent(mux *http.ServeMux) {
 		}
 		p, _ := sh("plutil", "-extract", "StandardOutPath", "raw", "-o", "-", filepath.Join(home, "Library/LaunchAgents", it.Label+".plist"))
 		if p == "" || strings.Contains(p, "error") {
-			fmt.Fprintln(w, "这个服务没有配置日志文件")
+			fmt.Fprintln(w, tr("这个服务没有配置日志文件"))
 			return
 		}
 		fmt.Fprintln(w, tailFile(p, n))
@@ -175,18 +175,18 @@ func registerAgent(mux *http.ServeMux) {
 	mux.HandleFunc("/api/agent/restart", func(w http.ResponseWriter, r *http.Request) {
 		it := itemByID(r.URL.Query().Get("id"))
 		if r.Method != "POST" || it == nil || it.Label == "" || it.NoRestart {
-			http.Error(w, "不允许重启：不是 POST、没有这个服务、没有 launchd 标签，或定时任务", 400)
+			http.Error(w, tr("不允许重启：不是 POST、没有这个服务、没有 launchd 标签，或定时任务"), 400)
 			return
 		}
 		out, err := kickstart(it.Label)
 		fmt.Printf("agent restart %s: %v %s\n", it.Label, err, out)
 		seq := eng.events.restart(*it, time.Now().Unix())
 		if err != nil {
-			eng.events.setMsg(seq, "没有重启成："+restartWhy(clean(out)))
-			http.Error(w, "重启失败: "+clean(out), 500)
+			eng.events.setMsg(seq, tr("没有重启成：{0}", restartWhy(clean(out))))
+			http.Error(w, tr("重启失败: {0}", clean(out)), 500)
 			return
 		}
-		eng.events.setMsg(seq, "由 agent 发起")
+		eng.events.setMsg(seq, tr("由 agent 发起"))
 		fmt.Fprintln(w, "restarted "+it.ID)
 	})
 }

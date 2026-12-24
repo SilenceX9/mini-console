@@ -35,7 +35,7 @@ func (c Channel) label() string {
 		}
 		return hostOnly(c.URL)
 	case "telegram":
-		return "会话 " + c.Chat
+		return tr("会话 {0}", c.Chat)
 	case "feishu":
 		return "data/feishu.json"
 	}
@@ -61,7 +61,7 @@ func saveNotify(c notifyCfg) error {
 	return os.Rename(notifyFile()+".tmp", notifyFile())
 }
 
-func settingsView() map[string]any {
+func settingsView(r *http.Request) map[string]any {
 	n := loadNotify()
 	chans := []chanView{}
 	for _, c := range n.Channels {
@@ -81,38 +81,50 @@ func settingsView() map[string]any {
 	out.mu.Lock()
 	wait := len(out.list)
 	out.mu.Unlock()
-	return map[string]any{"channels": chans, "heartbeat": n.Heartbeat != "", "heartHost": hostOnly(n.Heartbeat), "pending": wait, "hass": ha, "restartable": can, "power": map[string]any{"price": p.Price, "unit": p.Unit, "units": powerUnits}}
+	return map[string]any{"sessions": sess.view(r, time.Now()), "version": version, "tokens": tokenList(), "channels": chans, "heartbeat": n.Heartbeat != "", "heartHost": hostOnly(n.Heartbeat), "pending": wait, "hass": ha, "restartable": can, "lang": langCode(), "langs": pickLangs(), "power": map[string]any{"price": p.Price, "unit": p.Unit, "units": powerUnits}}
 }
 
 func registerNotify(mux *http.ServeMux) {
-	post := func(path string, f func(r *http.Request) error) {
+	postW := func(path string, f func(w http.ResponseWriter, r *http.Request) error) {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != "POST" {
 				http.Error(w, "POST only", 405)
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-			if err := f(r); err != nil {
+			if err := f(w, r); err != nil {
 				jsonOut(w, map[string]any{"ok": false, "msg": err.Error()})
 				return
 			}
 			jsonOut(w, map[string]any{"ok": true})
 		})
 	}
+	post := func(path string, f func(r *http.Request) error) {
+		postW(path, func(_ http.ResponseWriter, r *http.Request) error { return f(r) })
+	}
+	postW("/settings/password", changePassword)
+	post("/settings/session/drop", func(r *http.Request) error {
+		id := r.FormValue("id")
+		if id == "" && r.FormValue("others") != "1" {
+			return errors.New(tr("没有这个登录"))
+		}
+		sess.kick(r, id)
+		return nil
+	})
 	mux.HandleFunc("/settings", func(w http.ResponseWriter, r *http.Request) { render(w, "settings", view{Tab: "settings"}) })
-	mux.HandleFunc("/api/settings", func(w http.ResponseWriter, r *http.Request) { noStoreJSON(w, r, settingsView()) })
+	mux.HandleFunc("/api/settings", func(w http.ResponseWriter, r *http.Request) { noStoreJSON(w, r, settingsView(r)) })
 	form := func(r *http.Request) (Channel, error) {
 		f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
 		c := Channel{Type: f("type"), URL: f("url"), Topic: f("topic"), Token: f("token"), Chat: f("chat")}
 		if c.Type == "feishu" {
-			return c, errors.New("飞书在 data/feishu.json 里配置")
+			return c, errors.New(tr("飞书在 data/feishu.json 里配置"))
 		}
 		return c, validChannel(c)
 	}
 	test := func(c Channel) error {
-		err := sendTo(c, Message{Title: cfg.Name + "：测试通知", Text: "收到这条就说明能正常发送。", Color: "blue", At: time.Now().Unix()})
+		err := sendTo(c, Message{Title: tr("{0}：测试通知", cfg.Name), Text: tr("收到这条就说明能正常发送。"), Color: "blue", At: time.Now().Unix()})
 		if err != nil {
-			return errors.New("没发出去：" + shortErr(err))
+			return errors.New(tr("没发出去：{0}", shortErr(err)))
 		}
 		return nil
 	}
@@ -125,11 +137,11 @@ func registerNotify(mux *http.ServeMux) {
 		n := loadNotify()
 		for _, x := range n.Channels {
 			if x.key() == c.key() {
-				return errors.New("已经有这个渠道了")
+				return errors.New(tr("已经有这个渠道了"))
 			}
 		}
 		if len(n.Channels) >= 10 {
-			return errors.New("最多 10 个渠道")
+			return errors.New(tr("最多 10 个渠道"))
 		}
 		if err := test(c); err != nil {
 			return err
@@ -149,14 +161,14 @@ func registerNotify(mux *http.ServeMux) {
 	post("/settings/channel/test", func(r *http.Request) error {
 		n, i := find(r)
 		if i < 0 {
-			return errors.New("没有这个渠道")
+			return errors.New(tr("没有这个渠道"))
 		}
 		return test(n.Channels[i])
 	})
 	post("/settings/channel/delete", func(r *http.Request) error {
 		n, i := find(r)
 		if i < 0 || n.Channels[i].Type == "feishu" {
-			return errors.New("没有这个渠道")
+			return errors.New(tr("没有这个渠道"))
 		}
 		n.Channels = append(n.Channels[:i:i], n.Channels[i+1:]...)
 		return saveNotify(n)
@@ -176,6 +188,11 @@ func registerNotify(mux *http.ServeMux) {
 		r.ParseForm()
 		return hass.save(hassCfg{On: r.FormValue("on") == "1", Addr: r.FormValue("addr"), TLS: r.FormValue("tls") == "1", User: r.FormValue("user"), Pass: r.FormValue("pass"), Prefix: r.FormValue("prefix"), Restart: r.Form["restart"]})
 	})
+	post("/settings/lang", func(r *http.Request) error {
+		err := setLang(r.FormValue("lang"))
+		hass.nudge()
+		return err
+	})
 	post("/settings/power", func(r *http.Request) error { return meter.setPrice(r.FormValue("price"), r.FormValue("unit")) })
 	mux.HandleFunc("/settings/token", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
@@ -183,6 +200,6 @@ func registerNotify(mux *http.ServeMux) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		jsonOut(w, map[string]any{"token": readToken})
+		jsonOut(w, map[string]any{"token": token("read-token")})
 	})
 }

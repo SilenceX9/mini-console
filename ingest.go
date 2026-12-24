@@ -13,7 +13,6 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -127,6 +126,12 @@ func allItems() []Item {
 	if p := extItems.Load(); p != nil {
 		l = append(l, *p...)
 	}
+	if langCode() != "zh" { // 内置的本地模型条目按当前语言显示
+		if i := slices.IndexFunc(l, func(it Item) bool { return it.ID == "mlx" && it.Name == "本地模型" }); i >= 0 { // i18n:ok
+			l = slices.Clone(l)
+			l[i].Name = tr("本地模型")
+		}
+	}
 	return l
 }
 
@@ -196,7 +201,7 @@ func loadExts() {
 		rand.Read(r)
 		ingestToken = hex.EncodeToString(r)
 		if err := os.WriteFile(p, []byte(ingestToken+"\n"), 0o600); err != nil {
-			log.Printf("写不了 ingest-token，接入接口停用：%v", err)
+			log.Print(tr("写不了 ingest-token，接入接口停用：{0}", err))
 			ingestToken = ""
 		}
 	}
@@ -273,32 +278,32 @@ type reportIn struct {
 
 type badReq string
 
-func (e badReq) Error() string { return string(e) }
+func (e badReq) Error() string { return tr(string(e)) }
 
 // 校验并写入。返回服务条目和这次的状态。没给的字段保持原样，所以注册信息只需要报一次。
 func applyReport(in reportIn, now time.Time) (Item, error) {
 	if !reExtID.MatchString(in.ID) {
-		return Item{}, badReq("id 只能用小写字母、数字、- 和 _，最长 40 个字符")
+		return Item{}, badReq(tr("id 只能用小写字母、数字、- 和 _，最长 40 个字符"))
 	}
 	if in.Status == "" {
 		in.Status = "ok"
 	}
 	if !slices.Contains([]string{"ok", "warn", "bad"}, in.Status) {
-		return Item{}, badReq("status 只能是 ok、warn、bad")
+		return Item{}, badReq(tr("status 只能是 ok、warn、bad"))
 	}
 	for _, it := range items {
 		if it.ID == in.ID {
-			return Item{}, badReq("这个 id 是内置服务，换一个")
+			return Item{}, badReq(tr("这个 id 是内置服务，换一个"))
 		}
 	}
 	extMu.Lock()
 	defer extMu.Unlock()
 	old, known := exts[in.ID]
-	x := Ext{ID: in.ID, Name: in.ID, Group: "其他", Every: 60, Created: now.Unix()}
+	x := Ext{ID: in.ID, Name: in.ID, Group: "其他" /* i18n:ok */, Every: 60, Created: now.Unix()}
 	if known {
 		x = *old
 	} else if len(exts) >= extMax {
-		return Item{}, badReq("接入的服务太多了，先删掉不用的")
+		return Item{}, badReq(tr("接入的服务太多了，先删掉不用的"))
 	}
 	set := func(dst *string, v *string, n int) {
 		if v != nil {
@@ -312,34 +317,34 @@ func applyReport(in reportIn, now time.Time) (Item, error) {
 		x.Name = x.ID
 	}
 	if x.Group == "" {
-		x.Group = "其他"
+		x.Group = "其他" // i18n:ok
 	}
 	if in.URL != nil {
 		if u, err := url.Parse(*in.URL); *in.URL != "" && (err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "") {
-			return Item{}, badReq("url 要以 http:// 或 https:// 开头")
+			return Item{}, badReq(tr("url 要以 http:// 或 https:// 开头"))
 		}
 		x.Link = *in.URL
 	}
 	if in.Port != nil {
 		if *in.Port < 0 || *in.Port > 65535 {
-			return Item{}, badReq("port 不对")
+			return Item{}, badReq(tr("port 不对"))
 		}
 		x.Port = *in.Port
 	}
 	if in.Every != nil {
 		if *in.Every < 0 || *in.Every > 40*86400 {
-			return Item{}, badReq("every 是上报间隔的秒数，0 到 40 天")
+			return Item{}, badReq(tr("every 是上报间隔的秒数，0 到 40 天"))
 		}
 		x.Every = *in.Every
 	}
 	if in.Label != nil && *in.Label != x.Label {
 		if *in.Label != "" {
 			if _, err := os.Stat(filepath.Join(home, "Library/LaunchAgents", *in.Label+".plist")); err != nil || !reLabel.MatchString(*in.Label) {
-				return Item{}, badReq("~/Library/LaunchAgents 里没有这个 label")
+				return Item{}, badReq(tr("~/Library/LaunchAgents 里没有这个 label"))
 			}
 			for _, it := range allItems() {
 				if it.Label == *in.Label && it.ID != x.ID {
-					return Item{}, badReq("这个 label 已经属于 " + it.Name)
+					return Item{}, badReq(tr("这个 label 已经属于 {0}", it.Name))
 				}
 			}
 		}
@@ -351,18 +356,18 @@ func applyReport(in reportIn, now time.Time) (Item, error) {
 		case c.Type == "" && c.Target == "":
 		case c.Type == "http" && loopURL(c.Target), c.Type == "tcp" && loopAddr(c.Target):
 		default:
-			return Item{}, badReq("check 支持 http（http://127.0.0.1:端口/…）和 tcp（127.0.0.1:端口），只能查本机")
+			return Item{}, badReq(tr("check 支持 http（http://127.0.0.1:端口/…）和 tcp（127.0.0.1:端口），只能查本机"))
 		}
 		x.Check, x.Target, x.Expect = c.Type, c.Target, c.Expect
 	}
 	if in.Actions != nil {
 		if len(*in.Actions) > actionMax {
-			return Item{}, badReq(fmt.Sprintf("最多 %d 个操作", actionMax))
+			return Item{}, badReq(tr("最多 {0} 个操作", actionMax))
 		}
 		x.Actions = nil
 		for _, a := range *in.Actions {
 			if !reExtID.MatchString(a.ID) || a.Name == "" || !loopURL(a.URL) {
-				return Item{}, badReq("操作要有 id、name，url 只能是 http://127.0.0.1:端口/…")
+				return Item{}, badReq(tr("操作要有 id、name，url 只能是 http://127.0.0.1:端口/…"))
 			}
 			a.Name = cut(a.Name, 10)
 			x.Actions = append(x.Actions, a)
@@ -374,11 +379,11 @@ func applyReport(in reportIn, now time.Time) (Item, error) {
 		max  float64
 	}{{"cpu", in.CPU, 100}, {"gpu", in.GPU, 100}, {"mem", in.Mem, 1e7}, {"progress", in.Progress, 100}, {"uptime", in.Uptime, 1e10}, {"took", in.Took, 1e8}} {
 		if p.v != nil && !(*p.v >= 0 && *p.v <= p.max) { // NaN 也会落进来
-			return Item{}, badReq(fmt.Sprintf("%s 须在 0 到 %.0f 之间", p.name, p.max))
+			return Item{}, badReq(tr("{0} 须在 0 到 {1} 之间", p.name, fmt.Sprintf("%.0f", p.max)))
 		}
 	}
 	if in.PID != nil && *in.PID < 2 {
-		return Item{}, badReq("pid 无效，要填大于 1 的进程号")
+		return Item{}, badReq(tr("pid 无效，要填大于 1 的进程号"))
 	}
 	x.CPU, x.GPU, x.Mem, x.Progress = in.CPU, in.GPU, in.Mem, in.Progress
 	var dev *DevLive
@@ -388,7 +393,7 @@ func applyReport(in reportIn, now time.Time) (Item, error) {
 			return Item{}, err
 		}
 		if x.Device, dev = h, &l; !known && in.Group == nil {
-			x.Group = "设备"
+			x.Group = "设备" // i18n:ok
 		}
 	}
 	set(&x.Version, in.Version, 24)
@@ -405,7 +410,7 @@ func applyReport(in reportIn, now time.Time) (Item, error) {
 	}
 	if in.Running {
 		if !known && in.Group == nil {
-			x.Group = "任务"
+			x.Group = "任务" // i18n:ok
 		}
 		if !x.active() || known && in.PID != nil && *in.PID != old.PID {
 			x.Running = now.Unix()
@@ -428,7 +433,7 @@ func applyReport(in reportIn, now time.Time) (Item, error) {
 	record := !in.Running && (changed || in.Took != nil || now.Unix()-x.Recorded >= gap) // 带用时的是一次完整执行，每次都记
 	if in.Metrics != nil {
 		if len(*in.Metrics) > metricMax {
-			return Item{}, badReq(fmt.Sprintf("最多 %d 个指标", metricMax))
+			return Item{}, badReq(tr("最多 {0} 个指标", metricMax))
 		}
 		prev := map[string][]float64{}
 		for _, m := range x.Metrics {
@@ -438,12 +443,12 @@ func applyReport(in reportIn, now time.Time) (Item, error) {
 		for _, m := range *in.Metrics {
 			o := Metric{Name: cut(m.Name, 12), Unit: cut(m.Unit, 8)}
 			if o.Name == "" {
-				return Item{}, badReq("指标要有 name")
+				return Item{}, badReq(tr("指标要有 name"))
 			}
 			switch v := m.Value.(type) {
 			case float64:
 				if math.IsNaN(v) || math.IsInf(v, 0) {
-					return Item{}, badReq("指标的数值不对")
+					return Item{}, badReq(tr("指标的数值不对"))
 				}
 				o.Num, o.Hist = &v, append([]float64(nil), prev[o.Name]...)
 				if record {
@@ -455,9 +460,9 @@ func applyReport(in reportIn, now time.Time) (Item, error) {
 			case string:
 				o.Text = cut(v, 40)
 			case bool:
-				o.Text = map[bool]string{true: "是", false: "否"}[v]
+				o.Text = map[bool]string{true: tr("是"), false: tr("否")}[v]
 			default:
-				return Item{}, badReq("指标的 value 要是数字或文字")
+				return Item{}, badReq(tr("指标的 value 要是数字或文字"))
 			}
 			x.Metrics = append(x.Metrics, o)
 		}
@@ -525,12 +530,12 @@ func parseReport(r *http.Request) (reportIn, error) {
 	var in reportIn
 	if isJSON(r) {
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			return in, badReq("JSON 解析失败：" + err.Error())
+			return in, badReq(tr("JSON 解析失败：{0}", err.Error()))
 		}
 		return in, nil
 	}
 	if err := r.ParseForm(); err != nil {
-		return in, badReq("表单解析失败")
+		return in, badReq(tr("表单解析失败"))
 	}
 	in.ID, in.Status, in.Message = r.PostFormValue("id"), r.PostFormValue("status"), r.PostFormValue("message")
 	for k, dst := range map[string]**string{"name": &in.Name, "group": &in.Group, "note": &in.Note, "url": &in.URL, "label": &in.Label, "version": &in.Version} {
@@ -544,7 +549,7 @@ func parseReport(r *http.Request) (reportIn, error) {
 		if r.PostForm.Has(k) {
 			n, err := strconv.ParseFloat(r.PostFormValue(k), 64)
 			if err != nil {
-				return in, badReq(k + " 须为数字")
+				return in, badReq(tr("{0} 须为数字", k))
 			}
 			*dst = &n
 		}
@@ -553,7 +558,7 @@ func parseReport(r *http.Request) (reportIn, error) {
 		if r.PostForm.Has(k) {
 			n, err := strconv.Atoi(r.PostFormValue(k))
 			if err != nil {
-				return in, badReq(k + " 要是整数")
+				return in, badReq(tr("{0} 要是整数", k))
 			}
 			*dst = &n
 		}
@@ -563,7 +568,7 @@ func parseReport(r *http.Request) (reportIn, error) {
 		for _, m := range ms {
 			p := strings.SplitN(m, ":", 3)
 			if len(p) < 2 {
-				return in, badReq("metric 的写法是 名字:数值:单位")
+				return in, badReq(tr("metric 的写法是 名字:数值:单位"))
 			}
 			o := map[string]any{"name": p[0], "value": p[1]}
 			if v, err := strconv.ParseFloat(p[1], 64); err == nil {
@@ -579,7 +584,7 @@ func parseReport(r *http.Request) (reportIn, error) {
 	return in, nil
 }
 
-const errNotYours = badReq("这个令牌只能给它自己那台设备上报")
+const errNotYours = badReq("这个令牌只能给它自己那台设备上报") // i18n:ok
 
 var noteGate struct { // 提醒限流：每小时最多 20 条，防止某个服务写了死循环
 	sync.Mutex
@@ -608,7 +613,7 @@ func apiErr(w http.ResponseWriter, code int, msg string) {
 }
 
 func ingestAuth(r *http.Request) bool {
-	return ingestToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+ingestToken)) == 1
+	return hasToken(r, "ingest-token")
 }
 
 // 操作按钮：替用户 POST 一次服务自己登记的本机地址
@@ -617,7 +622,7 @@ var actClient = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*htt
 func runAction(id, act string) (string, bool) {
 	x, ok := extOf(id)
 	if !ok {
-		return "没有这个服务", false
+		return tr("没有这个服务"), false
 	}
 	for _, a := range x.Actions {
 		if a.ID != act {
@@ -625,26 +630,26 @@ func runAction(id, act string) (string, bool) {
 		}
 		req, err := http.NewRequest("POST", a.URL, bytes.NewReader(mustJSON(map[string]string{"service": id, "action": act})))
 		if err != nil {
-			return "地址不对", false
+			return tr("地址不对"), false
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Mini-Console", "action")
 		r, err := actClient.Do(req)
 		if err != nil {
-			return "服务没响应：" + shortErr(err), false
+			return tr("服务没响应：{0}", shortErr(err)), false
 		}
 		defer r.Body.Close()
 		b, _ := io.ReadAll(io.LimitReader(r.Body, 2048))
-		eng.events.note(id, x.Name, "执行「"+a.Name+"」", fmt.Sprintf("HTTP %d", r.StatusCode))
+		eng.events.note(id, x.Name, tr("执行「{0}」", a.Name), fmt.Sprintf("HTTP %d", r.StatusCode))
 		return cut(string(b), 160), r.StatusCode < 300
 	}
-	return "没有这个操作", false
+	return tr("没有这个操作"), false
 }
 
 func registerIngest(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/report", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
-			apiErr(w, 405, "用 POST")
+			apiErr(w, 405, tr("用 POST"))
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
@@ -695,7 +700,7 @@ func registerIngest(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("/api/v1/event", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
-			apiErr(w, 405, "用 POST")
+			apiErr(w, 405, tr("用 POST"))
 			return
 		}
 		var in struct {
@@ -705,7 +710,7 @@ func registerIngest(mux *http.ServeMux) {
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		if isJSON(r) {
 			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-				apiErr(w, 400, "JSON 解析失败："+err.Error())
+				apiErr(w, 400, tr("JSON 解析失败：{0}", err.Error()))
 				return
 			}
 		} else {
@@ -714,12 +719,12 @@ func registerIngest(mux *http.ServeMux) {
 		}
 		it := itemByID(in.ID)
 		if it == nil {
-			apiErr(w, 404, "没有这个服务，先用 /api/v1/report 上报一次")
+			apiErr(w, 404, tr("没有这个服务，先用 /api/v1/report 上报一次"))
 			return
 		}
 		title, msg := cut(in.Title, 60), cut(in.Message, 200)
 		if title == "" {
-			apiErr(w, 400, "缺 title")
+			apiErr(w, 400, tr("缺 title"))
 			return
 		}
 		eng.events.note(it.ID, it.Name, title, msg)
@@ -727,14 +732,14 @@ func registerIngest(mux *http.ServeMux) {
 		sent := false
 		if in.Notify && !mutes.on(it.ID) && noteAllowed(time.Now()) {
 			sent = true
-			out.add(Outgoing{Kind: "note", Title: it.Name + "：" + title, Color: "blue", Text: map[bool]string{true: msg, false: title}[msg != ""]})
+			out.add(Outgoing{Kind: "note", Title: tr("{0}：{1}", it.Name, title), Color: "blue", Text: map[bool]string{true: msg, false: title}[msg != ""]})
 		}
 		apiOut(w, 200, map[string]any{"ok": true, "notified": sent})
 	})
 	mux.HandleFunc("/api/v1/services", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "DELETE" {
 			if !removeExt(r.URL.Query().Get("id")) {
-				apiErr(w, 404, "没有这个服务")
+				apiErr(w, 404, tr("没有这个服务"))
 				return
 			}
 			apiOut(w, 200, map[string]any{"ok": true})
@@ -759,17 +764,17 @@ func registerIngest(mux *http.ServeMux) {
 		w.Header().Set("Cache-Control", "no-store")
 		if id := r.FormValue("device"); id != "" { // 每台设备一个，只能替它自己上报
 			if !reExtID.MatchString(id) {
-				http.Error(w, "id 不对", 400)
+				http.Error(w, tr("id 不对"), 400)
 				return
 			}
 			jsonOut(w, map[string]any{"token": devTokens.issue(id)})
 			return
 		}
-		jsonOut(w, map[string]any{"token": ingestToken})
+		jsonOut(w, map[string]any{"token": token("ingest-token")})
 	})
 	mux.HandleFunc("/ext/delete", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || !removeExt(r.FormValue("id")) {
-			http.Error(w, "没有这个服务", 400)
+			http.Error(w, tr("没有这个服务"), 400)
 			return
 		}
 		jsonOut(w, map[string]any{"ok": true})
@@ -786,7 +791,7 @@ func registerIngest(mux *http.ServeMux) {
 		id := r.FormValue("id")
 		h, err := strconv.Atoi(r.FormValue("hours"))
 		if r.Method != "POST" || err != nil || h < 0 || h > 24*7 || id != "sys" && itemByID(id) == nil {
-			http.Error(w, "不允许", 400)
+			http.Error(w, tr("不允许"), 400)
 			return
 		}
 		mutes.set(id, h)
@@ -821,6 +826,7 @@ func extList() []Ext {
 	return out
 }
 
+// 中文版。其他语言在 web/i18n/help.<语言>.txt，没有的用英文
 const ingestHelpText = `mini-console 接入说明（v1）
 
 一次 POST 就算接入：服务自动出现在首页和侧栏，并有自己的页面 /s/<id>（状态、负载、可用率、指标、记录）；断报会变红并发通知。
@@ -879,16 +885,29 @@ const ingestHelpText = `mini-console 接入说明（v1）
 建议   上报失败不要影响主流程：curl 加 -m 5，忽略返回值
 `
 
+func helpText() string {
+	code := langCode()
+	if code == "zh" {
+		return ingestHelpText
+	}
+	for _, c := range []string{code, "en"} {
+		if b, err := webFS.ReadFile("web/i18n/help." + c + ".txt"); err == nil {
+			return string(b)
+		}
+	}
+	return ingestHelpText
+}
+
 func ingestHelp() string {
 	links := []string{}
 	for _, l := range cfg.Links {
 		links = append(links, l.Name+" "+l.URL)
 	}
 	if len(links) == 0 {
-		links = append(links, "这台 Mac 的 IP 加端口")
+		links = append(links, tr("这台 Mac 的 IP 加端口"))
 	}
 	port := portOf(listen)
-	s := strings.NewReplacer("{{links}}", strings.Join(links, "，"), "{{token}}", cfg.Token, "{{report}}", cfg.Report).Replace(ingestHelpText)
+	s := strings.NewReplacer("{{links}}", strings.Join(links, tr("，")), "{{token}}", cfg.Token, "{{report}}", cfg.Report).Replace(helpText())
 	if port != "" && port != "8780" {
 		s = strings.ReplaceAll(s, "127.0.0.1:8780", "127.0.0.1:"+port)
 	}

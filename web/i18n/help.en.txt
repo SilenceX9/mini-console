@@ -1,0 +1,56 @@
+mini-console integration guide (v1)
+
+One POST connects a service: it appears on the overview and in the sidebar with its own page /s/<id> (status, load, uptime, metrics, history). If reports stop it turns red and sends a notification.
+
+URL    http://127.0.0.1:8780/api/v1/report      (from other devices: {{links}})
+Auth   Authorization: Bearer <token>              the token is in {{token}}
+Body   JSON, or a plain form (curl -d)
+
+Fields (only id is required; omitted ones keep their last value, so name, group and the like need to be sent once. Fields marked * must be sent every time, otherwise they are cleared)
+  id       lowercase letters, digits, - _, up to 40
+  status   ok (default) | warn | bad
+  message  status note, give the reason when something fails
+  every    report interval in seconds, default 60; no report for 1.5 times that (at least 2 extra minutes) means offline; 0 = no limit
+  name / group / note      display name, group (Network AI Media Devices Jobs, or your own), one line about it
+  url or port              the "Open" button: a full URL, or just a port
+  label                    launchd label: lets the console show logs and memory, and restart it
+  pid *                    main process ID on the console's Mac: CPU, GPU and memory of it and its children are measured. Not needed with label
+  cpu * / gpu * / mem *    report load yourself: % of the whole machine, % of the whole GPU, MB. Only when the console cannot measure it (e.g. the service runs elsewhere)
+  progress *               progress 0 to 100
+  running *                true = the job is running, this report is neither success nor failure; report normally when it finishes
+  took                     seconds this run took, drawn as "duration per run"
+  uptime / version         seconds running, version number
+  device *                 this is a computer or NAS: a chip diagram is drawn from its specs and you can switch to it on the overview, see example 5
+  metrics  [{"name":"Queue","value":3,"unit":"jobs"}]   up to 12; numbers are charted, text is only shown
+  check    {"type":"http","target":"http://127.0.0.1:9000/health","expect":200}
+           the console checks every "every" seconds instead (tcp works too), the service no longer reports. Console's Mac only
+  actions  [{"id":"run","name":"Back up","url":"http://127.0.0.1:9000/run","confirm":true}]
+           a button in the console that POSTs to this URL. Console's Mac only, up to 4
+
+Example 1  the shortest report
+  curl -H "Authorization: Bearer $TOKEN" -d id=backup -d status=ok http://127.0.0.1:8780/api/v1/report
+
+Example 2  scheduled job: wrap a command to report running, success/failure, duration, CPU and memory
+  {{report}} run backup --every 86400 --name "Daily backup" -- ./backup.sh
+
+Example 3  long running service with metrics
+  curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' http://127.0.0.1:8780/api/v1/report -d '
+  {"id":"queue","name":"Transcode queue","group":"Media","every":60,"port":9000,"pid":1234,"version":"1.2",
+   "metrics":[{"name":"Queued","value":3,"unit":"jobs"},{"name":"Speed","value":41.5,"unit":"fps"}]}'
+
+Example 4  record an event and send a notification
+  curl -H "Authorization: Bearer $TOKEN" -d id=backup -d title="Backup done" -d message=12GB -d notify=1 http://127.0.0.1:8780/api/v1/event
+
+Example 5  connect a device. Ready-made reporters are available, download and run (<address> is one the device can reach):
+  Linux / NAS  curl -H "Authorization: Bearer $TOKEN" <address>/api/v1/device.sh -o mini-device
+               CONSOLE_URL=<address> CONSOLE_TOKEN=$TOKEN sh mini-device nas --name NAS install
+  Mac          use /api/v1/device-mac instead (Apple silicon), chmod +x, then ./mini-device device macbook --name MacBook install
+  Windows      use /api/v1/device.ps1, powershell -ExecutionPolicy Bypass -File mini-device.ps1 -Id pc -Name Desktop -Install
+               ("Add a device" on /connect copies the whole command for you)
+  Alerts on disconnect only with --alert. If you write your own reporter, device can contain
+  specs  chip name, cores core count, types one letter per core (P performance, E efficiency; with three kinds P super and M performance), mem_gb, gpu_cores, gpu_name, discrete for a discrete GPU, gpu_mem_gb VRAM, temp_of what the temperature is from (empty = chip)
+  load   load percent per core, temp in Celsius, watts for the whole machine, gpu_watts, gpu_mem VRAM used in MB, net_in / net_out / disk_read / disk_write (bytes per second); GPU and memory use go in the outer gpu and mem
+
+Other     GET /api/v1/services lists connected services; DELETE /api/v1/services?id=backup removes one
+Response  success {"ok":true}; failure HTTP 4xx + {"ok":false,"error":"reason"}
+Tip       never let a failed report affect your main job: add -m 5 to curl and ignore the result

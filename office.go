@@ -18,13 +18,13 @@ type roomDef struct {
 }
 
 var rooms = [4]roomDef{
-	{"网络", 800, 350, []spot{{690, 600, 145, false}, {855, 520, 140, false}, {1050, 440, 120, false}, {985, 615, 95, false}, {1170, 545, 108, false}},
+	{"网络", 800, 350, []spot{{690, 600, 145, false}, {855, 520, 140, false}, {1050, 440, 120, false}, {985, 615, 95, false}, {1170, 545, 108, false}}, // i18n:ok
 		[]string{"courier", "analyst", "operator", "gatekeeper", "pilot"}},
 	{"AI", 1900, 340, []spot{{1360, 565, 140, false}, {1405, 745, 155, false}, {1800, 565, 150, false}, {1625, 700, 140, false}, {1860, 810, 150, false}, {2075, 720, 130, true}, {1640, 505, 80, false}, {1980, 615, 100, true}},
 		[]string{"bot-chat", "receptionist", "bot-brain", "bot-eye", "typist"}},
-	{"影视", 485, 620, []spot{{625, 830, 145, false}, {905, 930, 155, false}, {470, 745, 120, false}, {1140, 850, 115, true}},
+	{"影视", 485, 620, []spot{{625, 830, 145, false}, {905, 930, 155, false}, {470, 745, 120, false}, {1140, 850, 115, true}}, // i18n:ok
 		[]string{"librarian", "detective", "analyst", "receptionist"}},
-	{"设备", 1580, 845, []spot{{1840, 1015, 150, false}, {1400, 1085, 112, true}, {1625, 1140, 150, true}, {2040, 935, 105, false}},
+	{"设备", 1580, 845, []spot{{1840, 1015, 150, false}, {1400, 1085, 112, true}, {1625, 1140, 150, true}, {2040, 935, 105, false}}, // i18n:ok
 		[]string{"cameraman", "operator", "analyst", "typist"}},
 }
 

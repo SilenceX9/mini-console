@@ -4,11 +4,11 @@
 
 Needs an MQTT broker that Home Assistant is connected to, and Home Assistant 2024.11 or newer.
 
-1. In mini-console open 设置 (Settings) → Home Assistant.
-2. Enter the broker address, user name and password, then press 连接 (Connect).
+1. In mini-console open Settings → Home Assistant.
+2. Enter the broker address, user name and password, then press Connect.
 3. A new device appears in Home Assistant with CPU, GPU, memory, chip temperature, power, free disk space, a problem sensor, and one connectivity sensor per service.
 
-Restart buttons are off by default. Tick individual services under 允许从 HA 重启的服务 to create them. Anyone who can publish to your broker can then restart those services.
+Restart buttons are off by default. Tick individual services under **Services HA may restart** to create them. Anyone who can publish to your broker can then restart those services.
 
 Disconnecting removes the device from Home Assistant.
 

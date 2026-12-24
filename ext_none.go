@@ -9,7 +9,6 @@ import (
 )
 
 type (
-	PrivView  struct{}
 	PrivState struct{}
 )
 
@@ -17,7 +16,6 @@ var privScripts []string
 
 func privAsset(string) ([]byte, error)            { return nil, errors.New("not found") }
 func privState() PrivState                        { return PrivState{} }
-func privDetail(string) string                    { return "" }
 func privProbe(Item) (known, ok bool, msg string) { return false, false, "" }
 func privHow(Item) string                         { return "" }
 func privSleep(map[string]string)                 {}

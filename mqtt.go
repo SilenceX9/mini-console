@@ -7,7 +7,6 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"sync"
@@ -63,18 +62,18 @@ func mqttRead(r *bufio.Reader) (head byte, body []byte, err error) {
 			break
 		}
 		if shift += 7; shift > 21 {
-			return 0, nil, errors.New("MQTT 数据不对")
+			return 0, nil, errors.New(tr("MQTT 数据不对"))
 		}
 	}
 	if n > mqttMax {
-		return 0, nil, errors.New("MQTT 消息太大")
+		return 0, nil, errors.New(tr("MQTT 消息太大"))
 	}
 	body = make([]byte, n)
 	_, err = io.ReadFull(r, body)
 	return
 }
 
-var mqttWhy = map[byte]string{1: "服务器不支持这个协议版本", 2: "客户端 ID 被拒绝", 3: "服务器暂时不可用", 4: "用户名或密码不对", 5: "没有权限"}
+var mqttWhy = map[byte]string{1: "服务器不支持这个协议版本", 2: "客户端 ID 被拒绝", 3: "服务器暂时不可用", 4: "用户名或密码不对", 5: "没有权限"} // i18n:ok
 
 func mqttDial(ctx context.Context, o mqttOpt) (*mqttConn, *bufio.Reader, error) {
 	d := &net.Dialer{Timeout: 8 * time.Second}
@@ -86,7 +85,7 @@ func mqttDial(ctx context.Context, o mqttOpt) (*mqttConn, *bufio.Reader, error) 
 		c, err = d.DialContext(ctx, "tcp", o.Addr)
 	}
 	if err != nil {
-		return nil, nil, fmt.Errorf("连不上 %s：%s", o.Addr, shortErr(err))
+		return nil, nil, errors.New(tr("连不上 {0}：{1}", o.Addr, shortErr(err)))
 	}
 	flags := byte(0x02) // 每次都是新会话
 	body := append(mqttStr("MQTT"), 4, 0)
@@ -112,10 +111,10 @@ func mqttDial(ctx context.Context, o mqttOpt) (*mqttConn, *bufio.Reader, error) 
 		var b []byte
 		if h, b, err = mqttRead(r); err == nil {
 			if h>>4 != 2 || len(b) != 2 {
-				err = errors.New("对方不是 MQTT 服务器")
+				err = errors.New(tr("对方不是 MQTT 服务器"))
 			} else if b[1] != 0 {
-				if err = errors.New(mqttWhy[b[1]]); mqttWhy[b[1]] == "" {
-					err = fmt.Errorf("服务器拒绝连接，代码 %d", b[1])
+				if err = errors.New(tr(mqttWhy[b[1]])); mqttWhy[b[1]] == "" {
+					err = errors.New(tr("服务器拒绝连接，代码 {0}", b[1]))
 				}
 			}
 		}
@@ -185,14 +184,14 @@ func (m *mqttConn) Loop(r *bufio.Reader) error {
 		switch h >> 4 {
 		case 3:
 			if len(b) < 2 {
-				return errors.New("MQTT 数据不对")
+				return errors.New(tr("MQTT 数据不对"))
 			}
 			n := int(binary.BigEndian.Uint16(b)) + 2
 			if h>>1&3 > 0 { // 我们只订阅 QoS 0，不该收到
-				return errors.New("MQTT 数据不对")
+				return errors.New(tr("MQTT 数据不对"))
 			}
 			if n > len(b) {
-				return errors.New("MQTT 数据不对")
+				return errors.New(tr("MQTT 数据不对"))
 			}
 			if m.OnMsg != nil {
 				m.OnMsg(string(b[2:n]), b[n:], h&1 == 1)
@@ -200,7 +199,7 @@ func (m *mqttConn) Loop(r *bufio.Reader) error {
 		case 9:
 			for _, c := range b[2:] {
 				if c == 0x80 {
-					return errors.New("服务器不允许订阅需要的主题")
+					return errors.New(tr("服务器不允许订阅需要的主题"))
 				}
 			}
 		}

@@ -48,7 +48,7 @@ func loadNotify() notifyCfg {
 	var c notifyCfg
 	if b, err := os.ReadFile(notifyFile()); err == nil {
 		if err := json.Unmarshal(b, &c); err != nil {
-			log.Printf("notify.json 无效：%v", err)
+			log.Print(tr("notify.json 无效：{0}", err))
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dataDir, "feishu.json")); err == nil && !slices.ContainsFunc(c.Channels, func(x Channel) bool { return x.Type == "feishu" }) {
@@ -119,7 +119,7 @@ func (o *outbox) add(m Outgoing) {
 		m.Left = append(m.Left, c.key())
 	}
 	if len(m.Left) == 0 {
-		log.Printf("没有配置通知渠道，未发送：%s%s", m.Name, m.Title)
+		log.Print(tr("没有配置通知渠道，未发送：{0}{1}", m.Name, m.Title))
 		return
 	}
 	o.mu.Lock()
@@ -167,7 +167,7 @@ func (o *outbox) flush(now time.Time) {
 			if err != nil {
 				o.wait[k] = min2d(max(o.wait[k]*2, 30*time.Second), 10*time.Minute)
 				o.next[k] = now.Add(o.wait[k])
-				log.Printf("告警发送失败（%s），%s后重试：%v（%s）", c.Type, o.wait[k], err, b.msg.Title)
+				log.Print(tr("告警发送失败（{0}），{1}后重试：{2}（{3}）", c.Type, o.wait[k], err, b.msg.Title))
 				o.mu.Unlock()
 				break
 			}
@@ -178,7 +178,7 @@ func (o *outbox) flush(now time.Time) {
 			}
 			o.saveLocked()
 			o.mu.Unlock()
-			log.Printf("告警已发送（%s）: %s", c.Type, b.msg.Title)
+			log.Print(tr("告警已发送（{0}）: {1}", c.Type, b.msg.Title))
 		}
 	}
 	// 送完的、渠道已经删掉的、放太久的清掉
@@ -213,13 +213,13 @@ type bundled struct {
 func spanText(sec int64) string {
 	switch {
 	case sec < 60:
-		return fmt.Sprintf("%d 秒", max(sec, 1))
+		return tr("{0} 秒", max(sec, 1))
 	case sec < 3600:
-		return fmt.Sprintf("%d 分钟", (sec+30)/60)
+		return tr("{0} 分钟", (sec+30)/60)
 	case sec < 86400:
-		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(sec)/3600), ".0") + " 小时"
+		return tr("{0} 小时", strings.TrimSuffix(fmt.Sprintf("%.1f", float64(sec)/3600), ".0"))
 	}
-	return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(sec)/86400), ".0") + " 天"
+	return tr("{0} 天", strings.TrimSuffix(fmt.Sprintf("%.1f", float64(sec)/86400), ".0"))
 }
 
 // 服务的故障和恢复合成一条；同一个服务只说最后的结果。普通提醒各发各的
@@ -232,7 +232,7 @@ func bundle(due []*Outgoing, now time.Time) []bundled {
 		if m.Kind == "note" {
 			text := m.Text
 			if now.Sub(time.Unix(m.At, 0)) > 2*time.Minute {
-				text += "\n\n补发，发生在 " + time.Unix(m.At, 0).Format("01-02 15:04")
+				text += "\n\n" + tr("补发，发生在 {0}", time.Unix(m.At, 0).Format("01-02 15:04"))
 			}
 			outs = append(outs, bundled{Message{m.Title, text, m.Color, m.At}, []*Outgoing{m}})
 			continue
@@ -253,18 +253,18 @@ func bundle(due []*Outgoing, now time.Time) []bundled {
 		l := "• **" + m.Name + "**"
 		if m.Kind == "down" {
 			if m.Text != "" {
-				l += "：" + m.Text
+				l = tr("{0}：{1}", l, m.Text)
 			}
 			if late && m.Since > 0 {
-				l += "（" + time.Unix(m.Since, 0).Format("01-02 15:04") + " 起）"
+				l += tr("（{0} 起）", time.Unix(m.Since, 0).Format("01-02 15:04"))
 			}
 			down = append(down, l)
 			continue
 		}
 		if m.Since > 0 {
-			l += "：中断 " + spanText(m.At-m.Since)
+			l += tr("：中断 {0}", spanText(m.At-m.Since))
 			if late {
-				l += "，" + time.Unix(m.At, 0).Format("01-02 15:04") + " 恢复"
+				l += tr("，{0} 恢复", time.Unix(m.At, 0).Format("01-02 15:04"))
 			}
 		}
 		up = append(up, l)
@@ -272,19 +272,19 @@ func bundle(due []*Outgoing, now time.Time) []bundled {
 	msg := Message{Color: "green", At: now.Unix()}
 	var parts []string
 	if len(down) > 0 {
-		msg.Title, msg.Color = fmt.Sprintf("🔴 %d 个服务异常", len(down)), "red"
-		parts = append(parts, "**故障**\n"+strings.Join(down, "\n"))
+		msg.Title, msg.Color = tr("🔴 {0} 个服务异常", len(down)), "red"
+		parts = append(parts, tr("**故障**")+"\n"+strings.Join(down, "\n"))
 	}
 	if len(up) > 0 {
 		if msg.Title == "" {
-			msg.Title = fmt.Sprintf("✅ %d 个服务已恢复", len(up))
+			msg.Title = tr("✅ {0} 个服务已恢复", len(up))
 		}
-		parts = append(parts, "**已恢复**\n"+strings.Join(up, "\n"))
+		parts = append(parts, tr("**已恢复**")+"\n"+strings.Join(up, "\n"))
 	}
 	if late {
-		parts = append(parts, "之前没发出去，这是补发")
+		parts = append(parts, tr("之前没发出去，这是补发"))
 	}
-	msg.Text = strings.Join(append(parts, "时间 "+now.Format("2006-01-02 15:04:05")), "\n\n")
+	msg.Text = strings.Join(append(parts, tr("时间 {0}", now.Format("2006-01-02 15:04:05"))), "\n\n")
 	return append(outs, bundled{msg, al})
 }
 
@@ -304,22 +304,22 @@ func validChannel(c Channel) error {
 	switch c.Type {
 	case "webhook":
 		if !web(c.URL) {
-			return errors.New("地址要以 http:// 或 https:// 开头")
+			return errors.New(tr("地址要以 http:// 或 https:// 开头"))
 		}
 	case "ntfy":
 		if c.Topic == "" {
-			return errors.New("要填主题名")
+			return errors.New(tr("要填主题名"))
 		}
 		if c.URL != "" && !web(c.URL) {
-			return errors.New("服务器地址要以 http:// 或 https:// 开头")
+			return errors.New(tr("服务器地址要以 http:// 或 https:// 开头"))
 		}
 	case "telegram":
 		if c.Token == "" || c.Chat == "" {
-			return errors.New("要填机器人令牌和会话 ID")
+			return errors.New(tr("要填机器人令牌和会话 ID"))
 		}
 	case "feishu":
 	default:
-		return errors.New("不支持这种渠道")
+		return errors.New(tr("不支持这种渠道"))
 	}
 	return nil
 }
@@ -351,7 +351,7 @@ func sendTo(c Channel, m Message) error {
 		}
 		return postNote(c.URL, c.Token, map[string]any{"title": m.Title, "text": plain(m.Text), "level": level, "time": m.At})
 	}
-	return errors.New("不支持的渠道 " + c.Type)
+	return errors.New(tr("不支持的渠道 {0}", c.Type))
 }
 
 func postNote(u, token string, body any) error {
@@ -389,9 +389,9 @@ func heartbeatLoop() {
 			}
 			if (err != nil) != bad {
 				if bad = err != nil; bad {
-					log.Printf("心跳没报上去：%s", shortErr(err))
+					log.Print(tr("心跳没报上去：{0}", shortErr(err)))
 				} else {
-					log.Print("心跳已恢复")
+					log.Print(tr("心跳已恢复"))
 				}
 			}
 		}

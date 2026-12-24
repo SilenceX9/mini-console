@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"net/url"
 	"os"
@@ -34,18 +33,22 @@ type Config struct {
 }
 
 type SvcConf struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Group     string `json:"group"`
-	Check     string `json:"check"` // http tcp launchd job
-	Target    string `json:"target"`
-	Expect    int    `json:"expect"`
-	Every     int    `json:"every"` // 秒
-	Label     string `json:"label"`
-	Port      int    `json:"port"`
-	Icon      string `json:"icon"`
-	Note      string `json:"note"`
-	NoRestart bool   `json:"no_restart"`
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Group     string    `json:"group"`
+	Check     string    `json:"check"` // http tcp launchd job
+	Target    string    `json:"target"`
+	Expect    int       `json:"expect"`
+	Every     int       `json:"every"` // 秒
+	Label     string    `json:"label"`
+	Port      int       `json:"port"`
+	Icon      string    `json:"icon"`
+	Note      string    `json:"note"`
+	NoRestart bool      `json:"no_restart"`
+	Query     *Query    `json:"query"`
+	Cameras   *CamConf  `json:"cameras"`
+	Subs      *SubConf  `json:"subscriptions"`
+	Traffic   *TrafConf `json:"traffic"`
 }
 
 var cfg = Config{}
@@ -59,48 +62,56 @@ func (c Config) JSON() string {
 }
 
 func (s SvcConf) item() (Item, error) {
-	it := Item{ID: s.ID, Name: s.Name, Group: s.Group, Note: s.Note, Target: s.Target, Expect: s.Expect, Label: s.Label, LinkPort: s.Port, Icon: s.Icon, NoRestart: s.NoRestart,
+	it := Item{ID: s.ID, Name: s.Name, Group: groupAlias(s.Group), Note: s.Note, Target: s.Target, Expect: s.Expect, Label: s.Label, LinkPort: s.Port, Icon: s.Icon, NoRestart: s.NoRestart, Query: s.Query, Cams: s.Cameras, Subs: s.Subs, Traffic: s.Traffic,
 		Every: time.Duration(s.Every) * time.Second}
 	if !reExtID.MatchString(s.ID) {
-		return it, errors.New("id 只能用小写字母、数字、- 和 _，最长 40")
+		return it, errors.New(tr("id 只能用小写字母、数字、- 和 _，最长 40"))
 	}
 	if it.Name == "" {
 		it.Name = s.ID
 	}
+	kind, err := s.pageKind()
+	if err != nil {
+		return it, err
+	}
 	if it.Group == "" {
-		it.Group = "其他"
+		it.Group = "其他" // i18n:ok
 	}
 	if s.Every < 0 || s.Every > 0 && s.Every < 15 {
-		return it, errors.New("every 至少 15 秒")
+		return it, errors.New(tr("every 至少 15 秒"))
 	}
 	if it.Every == 0 {
 		it.Every = time.Minute
 	}
 	if s.Label != "" && !reLabel.MatchString(s.Label) {
-		return it, errors.New("label 不对")
+		return it, errors.New(tr("label 不对"))
+	}
+	if s.Check == "" && kind != "" {
+		it.Kind = kind
+		return it, nil
 	}
 	switch s.Check {
 	case "http":
 		u, err := url.Parse(s.Target)
 		if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
-			return it, errors.New("target 要是 http:// 或 https:// 开头的网址")
+			return it, errors.New(tr("target 要是 http:// 或 https:// 开头的网址"))
 		}
 		it.Kind = "http"
 	case "tcp":
 		if !strings.Contains(s.Target, ":") {
-			return it, errors.New("target 要写成 地址:端口")
+			return it, errors.New(tr("target 要写成 地址:端口"))
 		}
 		it.Kind = "tcp"
 	case "launchd", "job":
 		if s.Label == "" {
-			return it, errors.New("要填 label")
+			return it, errors.New(tr("要填 label"))
 		}
 		it.Kind = "launchd"
 		if s.Check == "job" { // 定时任务：看上次退出码，不给重启
 			it.Kind, it.NoRestart = "exit0", true
 		}
 	default:
-		return it, errors.New("check 只能是 http、tcp、launchd、job")
+		return it, errors.New(tr("check 只能是 http、tcp、launchd、job"))
 	}
 	return it, nil
 }
@@ -111,15 +122,24 @@ func parseConfig(b []byte, c Config) (Config, []Item, error) {
 	if err := d.Decode(&c); err != nil {
 		return c, nil, err
 	}
+	if err := c.LLM.checkIdle(); err != nil {
+		return c, nil, err
+	}
 	var list []Item
 	seen := map[string]bool{}
 	for i, s := range c.Services {
 		it, err := s.item()
 		if err == nil && seen[it.ID] {
-			err = errors.New("id 重复")
+			err = errors.New(tr("id 重复"))
+		}
+		if p := it.pageKey(); err == nil && p != "" {
+			if seen[p] {
+				err = errors.New(tr("cameras、subscriptions、traffic 各只能有一个"))
+			}
+			seen[p] = true
 		}
 		if err != nil {
-			return c, nil, fmt.Errorf("第 %d 个服务（%s）：%v", i+1, s.ID, err)
+			return c, nil, errors.New(tr("第 {0} 个服务（{1}）：{2}", i+1, s.ID, err))
 		}
 		seen[it.ID] = true
 		list = append(list, it)
@@ -133,14 +153,14 @@ func loadConfig() {
 	if b, err := os.ReadFile(filepath.Join(dataDir, "config.json")); err == nil {
 		c, list, err := parseConfig(b, cfg)
 		if err != nil {
-			log.Fatalf("config.json 有错：%v", err)
+			log.Fatal(tr("config.json 有错：{0}", err))
 		}
 		cfg = c
 		items = append(items, list...)
 	}
 	if cfg.Name == "" {
 		if cfg.Name, _ = sh("/usr/sbin/scutil", "--get", "ComputerName"); cfg.Name == "" {
-			cfg.Name = "这台 Mac"
+			cfg.Name = tr("这台 Mac")
 		}
 	}
 	if cfg.Short == "" {
@@ -156,6 +176,6 @@ func loadConfig() {
 		cfg.Report, cfg.Token = dir+"/bin/report", dir+"/data/ingest-token"
 	}
 	if cfg.LLM.URL != "" && itemByID("mlx") == nil {
-		items = append(items, Item{ID: "mlx", Name: "本地模型", Group: "AI", Kind: "http", Target: cfg.LLM.health(), Label: cfg.LLM.Label, Page: "/mlx", Every: time.Minute})
+		items = append(items, Item{ID: "mlx", Name: "本地模型" /* i18n:ok 显示时翻，见 allItems */, Group: "AI", Kind: "http", Target: cfg.LLM.health(), Label: cfg.LLM.Label, Page: "/mlx", Every: time.Minute})
 	}
 }

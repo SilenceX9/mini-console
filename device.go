@@ -101,8 +101,8 @@ type DevView struct {
 const (
 	devKeep   = 130 // 秒
 	devOff    = 30 * time.Second
-	devRecord = 60 // 设备几秒报一次，历史一分钟记一条就够
-	devSleep  = "设备已关机或断网，恢复后会自动显示"
+	devRecord = 60                  // 设备几秒报一次，历史一分钟记一条就够
+	devSleep  = "设备已关机或断网，恢复后会自动显示" // i18n:ok
 )
 
 var devs = map[string]*devState{} // 跟 exts 用同一把锁
@@ -116,15 +116,15 @@ func (d *deviceIn) parse(cpu, gpu, mem *float64, now time.Time) (*HW, DevLive, e
 	in := func(v, lo, hi float64) bool { return v >= lo && v <= hi } // NaN 不通过
 	switch {
 	case h.Cores < 1 || h.Cores > 512:
-		return nil, l, badReq("device.cores 须在 1 到 512 之间")
+		return nil, l, badReq(tr("device.cores 须在 1 到 512 之间"))
 	case len(d.Load) != 0 && len(d.Load) != h.Cores:
-		return nil, l, badReq("device.load 的个数要和 cores 一样")
+		return nil, l, badReq(tr("device.load 的个数要和 cores 一样"))
 	case d.Types != "" && (len(d.Types) != h.Cores || strings.Trim(d.Types, "PEM") != ""):
-		return nil, l, badReq("device.types 每个核心一个字母，只能用 P、M、E")
+		return nil, l, badReq(tr("device.types 每个核心一个字母，只能用 P、M、E"))
 	case h.GPUCores < 0 || h.GPUCores > 1024 || h.ANE < 0 || h.ANE > 8 || !in(d.MemGB, 0, 1<<16) || !in(d.GPUMemGB, 0, 1<<12):
-		return nil, l, badReq("device 的规格数值不对")
+		return nil, l, badReq(tr("device 的规格数值不对"))
 	case !in(l.Hot, -60, 200) || !in(l.SysW, -1, 1e5) || !in(l.GPUW, -1, 1e5) || !in(orNone(d.GPUMem), -1, 1<<22) || !in(l.NetIn, -1, 1e12) || !in(l.NetOut, -1, 1e12) || !in(l.DiskR, -1, 1e12) || !in(l.DiskW, -1, 1e12):
-		return nil, l, badReq("device 的负载数值不对")
+		return nil, l, badReq(tr("device 的负载数值不对"))
 	}
 	if d.Types != "" {
 		h.Types = strings.Split(d.Types, "")
@@ -137,7 +137,7 @@ func (d *deviceIn) parse(cpu, gpu, mem *float64, now time.Time) (*HW, DevLive, e
 	}
 	for _, v := range d.Load {
 		if !in(v, 0, 100) {
-			return nil, l, badReq("device.load 是每个核心的百分比，0 到 100")
+			return nil, l, badReq(tr("device.load 是每个核心的百分比，0 到 100"))
 		}
 	}
 	l.Cores = d.Load
@@ -207,7 +207,7 @@ func registerDevice(mux *http.ServeMux) {
 	text := func(b []byte) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			w.Write(b)
+			w.Write(trScript(b))
 		}
 	}
 	mux.HandleFunc("/api/v1/device.sh", text(agentSh))
@@ -215,7 +215,7 @@ func registerDevice(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/device-mac", func(w http.ResponseWriter, r *http.Request) { // 就是这个程序自己
 		p, err := os.Executable()
 		if err != nil {
-			apiErr(w, 500, "找不到程序文件")
+			apiErr(w, 500, tr("找不到程序文件"))
 			return
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
@@ -268,30 +268,30 @@ func deviceMain(args []string) {
 		if err := os.Remove(plist); err != nil {
 			log.Fatal(err)
 		}
-		log.Print("已停止并取消开机自启")
+		log.Print(tr("已停止并取消开机自启"))
 		return
 	}
 	if len(args) == 0 || !reExtID.MatchString(args[0]) {
-		log.Fatal("用法：mini-device device <id> [--name 名称] [--every 3] [--alert] [install]\n      mini-device device uninstall\nid 只能用小写字母、数字、- 和 _。先设 CONSOLE_URL 和 CONSOLE_TOKEN")
+		log.Fatal(tr("用法：mini-device device <id> [--name 名称] [--every 3] [--alert] [install]\n      mini-device device uninstall\nid 只能用小写字母、数字、- 和 _。先设 CONSOLE_URL 和 CONSOLE_TOKEN"))
 	}
 	id := args[0]
 	fs := flag.NewFlagSet("device", flag.ExitOnError)
-	name, every, alert := fs.String("name", "", "显示名"), fs.Int("every", 3, "几秒报一次"), fs.Bool("alert", false, "断开时告警")
+	name, every, alert := fs.String("name", "", tr("显示名")), fs.Int("every", 3, tr("几秒报一次")), fs.Bool("alert", false, tr("断开时告警"))
 	fs.Parse(args[1:])
 	base, token := strings.TrimRight(os.Getenv("CONSOLE_URL"), "/"), os.Getenv("CONSOLE_TOKEN")
 	if base == "" || token == "" {
-		log.Fatal("先设 CONSOLE_URL 和 CONSOLE_TOKEN")
+		log.Fatal(tr("先设 CONSOLE_URL 和 CONSOLE_TOKEN"))
 	}
 	if fs.Arg(0) == "install" {
 		installDevice(id, *name, *every, *alert, base, token)
 		return
 	}
 	gap := time.Duration(max(*every, 1)) * time.Second
-	hw, prev := localHW(), readRaw(true)
+	hw, prev := localHW(), readRaw(true, true)
 	failed := false
 	for {
 		time.Sleep(gap)
-		cur := readRaw(true)
+		cur := readRaw(true, true)
 		l := diffSample(prev, cur)
 		prev = cur
 		if l.CPU < 0 {
@@ -323,9 +323,9 @@ func deviceMain(args []string) {
 		}
 		err := postReport(base, token, m)
 		if err != nil && !failed {
-			log.Printf("上报失败，会继续重试：%v", err)
+			log.Print(tr("上报失败，会继续重试：{0}", err))
 		} else if err == nil && failed {
-			log.Print("已恢复上报")
+			log.Print(tr("已恢复上报"))
 		}
 		failed = err != nil
 	}
@@ -391,9 +391,9 @@ func installDevice(id, name string, every int, alert bool, base, token string) {
 	exec.Command("/bin/launchctl", "bootout", dom+"/"+devLabel).Run()
 	time.Sleep(time.Second)
 	if out, err := exec.Command("/bin/launchctl", "bootstrap", dom, plist).CombinedOutput(); err != nil {
-		log.Fatalf("启动失败：%v %s", err, out)
+		log.Fatal(tr("启动失败：{0} {1}", err, out))
 	}
-	log.Print("已在后台上报，开机自动启动。取消：mini-device device uninstall")
+	log.Print(tr("已在后台上报，开机自动启动。取消：mini-device device uninstall"))
 }
 
 func sendDevice(it Item) {

@@ -23,10 +23,10 @@ func TestDiffSample(t *testing.T) {
 
 // 真读一次本机：抓编译和接口层面的错
 func TestReadRaw(t *testing.T) {
-	a := readRaw(true)
+	a := readRaw(true, true)
 	time.Sleep(300 * time.Millisecond)
 	t0 := time.Now()
-	b := readRaw(true)
+	b := readRaw(true, true)
 	cost := time.Since(t0)
 	l := diffSample(a, b)
 	if len(l.Cores) == 0 || l.CPU < 0 || l.CPU > 100 || l.Total < 1 || l.Mem <= 0 || l.Mem > 100 {

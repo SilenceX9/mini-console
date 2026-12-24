@@ -1,7 +1,10 @@
 // 侧栏：服务按功能分组。有专属页面的用原来的名字和图标，其余进通用页面 /s/<id>。
 package main
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 type navLink struct {
 	ID, Tab, Href, Icon, Name string
@@ -17,17 +20,19 @@ type navArea struct {
 func (a navArea) Rest() int { return len(a.Links) - 8 }
 
 // 大组的顺序；没列在里面的（接入时自定的分组）排在后面，「其他」最后
-var areas = []string{"网络", "AI", "影视", "设备", "容器", "任务"}
+var areas = []string{"网络", "AI", "影视", "设备", "容器", "任务"} // i18n:ok
 
-var topNav = []navLink{{Tab: "home", Href: "/", Icon: "layout", Name: "概览"}, {Tab: "hw", Href: "/hw", Icon: "gauge", Name: "硬件"}, {Tab: "connect", Href: "/connect", Icon: "plug", Name: "接入"}, {Tab: "settings", Href: "/settings", Icon: "gear", Name: "设置"}}
+var topNav = []navLink{{Tab: "home", Href: "/", Icon: "layout", Name: "概览"}, {Tab: "hw", Href: "/hw", Icon: "gauge", Name: "硬件"}, {Tab: "connect", Href: "/connect", Icon: "plug", Name: "接入"}, {Tab: "settings", Href: "/settings", Icon: "gear", Name: "设置"}} // i18n:ok
 
 // 专属页面：地址 → 标签、图标、名字
-var ownTabs = map[string]navLink{"/mlx": {Tab: "mlx", Icon: "cpu", Name: "本地模型"}}
+var ownTabs = map[string]navLink{"/mlx": {Tab: "mlx", Icon: "cpu", Name: "本地模型"}} // i18n:ok
 
-// 旧说法照样认
+// 旧说法和英文名照样认，存的都是中文原名
+var groupAliases = map[string]string{"nas": "设备", "network": "网络", "ai": "AI", "media": "影视", "devices": "设备", "containers": "容器", "jobs": "任务", "other": "其他"} // i18n:ok
+
 func groupAlias(g string) string {
-	if g == "NAS" {
-		return "设备"
+	if v := groupAliases[strings.ToLower(g)]; v != "" {
+		return v
 	}
 	return g
 }
@@ -45,7 +50,7 @@ func areaRank(g string) int {
 	if i := slices.Index(areas, g); i >= 0 {
 		return i
 	}
-	if g == "其他" {
+	if g == "其他" { // i18n:ok
 		return 1000
 	}
 	return 100
@@ -83,7 +88,7 @@ func navAreas(tab string, cur *Item) []navArea {
 			l.Name = f.Name
 		}
 		if o, ok := ownTabs[ownPage(it)]; ok {
-			l.Tab, l.Icon, l.Name, l.Own = o.Tab, o.Icon, o.Name, true
+			l.Tab, l.Icon, l.Name, l.Own = o.Tab, o.Icon, tr(o.Name), true
 			l.On = tab == o.Tab
 		}
 		if tab == "svc" && cur != nil && cur.ID == it.ID {
@@ -91,7 +96,7 @@ func navAreas(tab string, cur *Item) []navArea {
 		}
 		if l.Icon == "" {
 			l.Icon = "layout"
-			if areaOf(it) == "任务" {
+			if areaOf(it) == "任务" { // i18n:ok
 				l.Icon = "clock"
 			}
 		}

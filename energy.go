@@ -124,16 +124,16 @@ func (m *powerMeter) setPrice(price, unit string) error {
 	if price = strings.TrimSpace(price); price != "" {
 		var err error
 		if v, err = strconv.ParseFloat(price, 64); err != nil || !(v >= 0 && v <= 100000) {
-			return errors.New("电价填数字，比如 0.56")
+			return errors.New(tr("电价填数字，比如 0.56"))
 		}
 	}
 	if !slices.Contains(powerUnits, unit) {
-		return errors.New("货币不对")
+		return errors.New(tr("货币不对"))
 	}
 	m.mu.Lock()
 	if !m.ready {
 		m.mu.Unlock()
-		return errors.New("刚启动，稍等几秒再存")
+		return errors.New(tr("刚启动，稍等几秒再存"))
 	}
 	m.f.Price, m.f.Unit = v, unit
 	m.mu.Unlock()

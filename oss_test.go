@@ -91,7 +91,7 @@ func TestChannels(t *testing.T) {
 	if err := saveNotify(notifyCfg{Channels: []Channel{{Type: "webhook", URL: "http://a/SECRET"}}}); err != nil || len(loadNotify().Channels) != 1 {
 		t.Fatal(err)
 	}
-	if b := string(mustJSON(settingsView())); strings.Contains(b, "SECRET") {
+	if b := string(mustJSON(settingsView(httptest.NewRequest("GET", "/", nil)))); strings.Contains(b, "SECRET") {
 		t.Fatal("页面上不该看到密钥", b)
 	}
 }

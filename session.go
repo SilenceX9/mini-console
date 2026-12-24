@@ -34,7 +34,7 @@ type failRec struct {
 
 type sessStore struct {
 	mu    sync.Mutex
-	list  map[string]int64 // 凭证的哈希 → 到期时间
+	list  map[string]session // 凭证的哈希 → 这次登录
 	ready bool
 	fails map[string]*failRec
 }
@@ -59,26 +59,26 @@ func (s *sessStore) loadLocked() {
 	if s.ready {
 		return
 	}
-	s.ready, s.list = true, map[string]int64{}
+	s.ready, s.list = true, map[string]session{}
 	if b, err := os.ReadFile(sessFile()); err == nil {
 		_ = json.Unmarshal(b, &s.list)
 	}
 	if s.list == nil {
-		s.list = map[string]int64{}
+		s.list = map[string]session{}
 	}
 }
 
-func (s *sessStore) create(now time.Time) string {
+func (s *sessStore) create(r *http.Request, now time.Time) string {
 	tok := randHex(32)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
 	for k, t := range s.list {
-		if t < now.Unix() {
+		if t.Exp < now.Unix() {
 			delete(s.list, k)
 		}
 	}
-	s.list[sessHash(tok)] = now.Add(sessKeep).Unix()
+	s.list[sessHash(tok)] = session{Exp: now.Add(sessKeep).Unix(), At: now.Unix(), Seen: now.Unix(), Name: browserName(r.UserAgent()), IP: clientIP(r)}
 	writeAtomic(sessFile(), s.list)
 	return tok
 }
@@ -91,7 +91,20 @@ func (s *sessStore) valid(r *http.Request, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	return s.list[sessHash(c.Value)] > now.Unix()
+	k := sessHash(c.Value)
+	x := s.list[k]
+	if x.Exp <= now.Unix() {
+		return false
+	}
+	if now.Unix()-x.Seen >= 600 { // 最近使用时间，十分钟记一次就够
+		x.Seen, x.IP = now.Unix(), clientIP(r)
+		if n := browserName(r.UserAgent()); n != "" {
+			x.Name = n
+		}
+		s.list[k] = x
+		writeAtomic(sessFile(), s.list)
+	}
+	return true
 }
 
 func (s *sessStore) drop(r *http.Request) {
@@ -177,9 +190,9 @@ func loginPage(w http.ResponseWriter, code int, msg, next string) {
 
 func waitText(d time.Duration) string {
 	if d < time.Minute {
-		return strconv.Itoa(int(d.Seconds())+1) + " 秒"
+		return tr("{0} 秒", int(d.Seconds())+1)
 	}
-	return strconv.Itoa(int(d.Minutes())+1) + " 分钟"
+	return tr("{0} 分钟", int(d.Minutes())+1)
 }
 
 func handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -194,7 +207,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "来源不对", 403)
+		http.Error(w, tr("来源不对"), 403)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
@@ -202,14 +215,14 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 	ok, wait := sess.try(clientIP(r), r.FormValue("password"), now)
 	if wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		loginPage(w, 429, "输错太多次，"+waitText(wait)+"后再试", next)
+		loginPage(w, 429, tr("输错太多次，{0}后再试", waitText(wait)), next)
 		return
 	}
 	if !ok {
-		loginPage(w, 401, "密码不对", next)
+		loginPage(w, 401, tr("密码不对"), next)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessCookie, Value: sess.create(now), Path: "/", MaxAge: int(sessKeep.Seconds()), HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
+	setSession(w, r, now)
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
@@ -236,7 +249,7 @@ func pageAuth(w http.ResponseWriter, r *http.Request) bool {
 		}
 		if wait > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-			http.Error(w, "输错太多次，稍后再试", 429)
+			http.Error(w, tr("输错太多次，稍后再试"), 429)
 			return false
 		}
 	}
@@ -244,7 +257,7 @@ func pageAuth(w http.ResponseWriter, r *http.Request) bool {
 		http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 		return false
 	}
-	http.Error(w, "需要登录", 401)
+	http.Error(w, tr("需要登录"), 401)
 	return false
 }
 

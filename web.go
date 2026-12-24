@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -48,16 +49,46 @@ func writeZ(w http.ResponseWriter, r *http.Request, ctype string, b []byte) {
 	if len(b) > 1024 && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 		w.Header().Set("Content-Encoding", "gzip")
 		w.Header().Add("Vary", "Accept-Encoding")
-		z := gzip.NewWriter(w)
+		z := zPool.Get().(*gzip.Writer) // 新建一个要分配几百 KB，反复用
+		z.Reset(w)
 		z.Write(b)
 		z.Close()
+		zPool.Put(z)
 		return
 	}
 	w.Write(b)
 }
 
+var zPool = sync.Pool{New: func() any { return gzip.NewWriter(nil) }}
+
+// 内容不变的文件只压一次，用最高压缩率
+var zipped sync.Map // 名字 → []byte
+
+func writeFixed(w http.ResponseWriter, r *http.Request, ctype, key string, b []byte) {
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Add("Vary", "Accept-Encoding")
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		v, ok := zipped.Load(key)
+		if !ok {
+			var buf bytes.Buffer
+			z, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+			z.Write(b)
+			z.Close()
+			v, _ = zipped.LoadOrStore(key, buf.Bytes())
+		}
+		w.Header().Set("Content-Encoding", "gzip")
+		b = v.([]byte)
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+	w.Write(b)
+}
+
 func staticHandler(w http.ResponseWriter, r *http.Request) {
 	name := path.Clean(strings.TrimPrefix(r.URL.Path, "/static/"))
+	if name == "lang.js" {
+		serveLangJS(w, r)
+		return
+	}
 	b, err := webFS.ReadFile("web/" + name)
 	if err != nil {
 		b, err = privAsset(name)
@@ -81,7 +112,7 @@ func staticHandler(w http.ResponseWriter, r *http.Request) {
 		w.Write(b)
 		return
 	}
-	writeZ(w, r, ct, b)
+	writeFixed(w, r, ct, name, b)
 }
 
 // ---------- 首页数据 ----------
@@ -127,19 +158,20 @@ type StateSvc struct {
 }
 
 type State struct {
-	Now    int64      `json:"now"`
-	Floors []Floor    `json:"floors"`
-	Svcs   []StateSvc `json:"svcs"`
-	Sys    SysInfo    `json:"sys"`
-	Events []Event    `json:"events"`
-	Avg    string     `json:"avg"`
-	HW     []string   `json:"hw"`    // 正在持续的整机问题：过热降频、内存严重不足、磁盘空间不足
-	Muted  int64      `json:"muted"` // 整机告警静音到什么时候
+	Now    int64                `json:"now"`
+	Floors []Floor              `json:"floors"`
+	Svcs   []StateSvc           `json:"svcs"`
+	Sys    SysInfo              `json:"sys"`
+	Events []Event              `json:"events"`
+	Avg    string               `json:"avg"`
+	HW     []string             `json:"hw"`    // 正在持续的整机问题：过热降频、内存严重不足、磁盘空间不足
+	Muted  int64                `json:"muted"` // 整机告警静音到什么时候
+	Nav    map[string][2]string `json:"nav"`   // 侧栏里的数字
 	PrivState
 }
 
 func buildState(host string) State {
-	st := State{Svcs: []StateSvc{}, Now: time.Now().Unix(), Sys: sysSnapshot(), HW: peaks.active(), Events: eng.events.recent(60), Avg: "—", Muted: mutes.get("sys"), PrivState: privState()}
+	st := State{Svcs: []StateSvc{}, Now: time.Now().Unix(), Sys: sysSnapshot(), HW: peaks.active(), Events: eng.events.recent(60), Avg: "—", Muted: mutes.get("sys"), Nav: navNums(), PrivState: privState()}
 	groups, _ := cards(host)
 	var usum float64
 	var un int
@@ -156,17 +188,17 @@ func buildState(host string) State {
 			if c.Status != "bad" {
 				s.Sleep = sleeping(c.I.ID)
 				if x, ok := extOf(c.I.ID); ok && devAsleep(x) {
-					s.Sleep, s.Off = devSleep, true
+					s.Sleep, s.Off = tr(devSleep), true
 				}
 				if k, ok := dock.get(c.I.ID); ok && k.Rest != "" {
-					s.Sleep, s.Word = k.Rest, "未运行"
+					s.Sleep, s.Word = k.Rest, tr("未运行")
 				}
 			}
 			if !c.CanRestart {
 				if c.I.Label != "" {
-					s.Why = "定时任务，不能手动重启"
+					s.Why = tr("定时任务，不能手动重启")
 				} else {
-					s.Why = "控制台只能看状态，不能重启或看日志"
+					s.Why = tr("控制台只能看状态，不能重启或看日志")
 				}
 			}
 			if c.Status == "bad" {
@@ -222,12 +254,12 @@ const tailBytes = 128 << 10
 func tailFile(p string, n int) string {
 	f, err := os.Open(p)
 	if err != nil {
-		return "读不到日志：" + err.Error()
+		return tr("读不到日志：{0}", err.Error())
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		return "读不到日志：" + err.Error()
+		return tr("读不到日志：{0}", err.Error())
 	}
 	cut := fi.Size() > tailBytes
 	if cut {
@@ -235,7 +267,7 @@ func tailFile(p string, n int) string {
 	}
 	b, err := io.ReadAll(io.LimitReader(f, tailBytes))
 	if err != nil {
-		return "读不到日志：" + err.Error()
+		return tr("读不到日志：{0}", err.Error())
 	}
 	if cut {
 		if i := bytes.IndexByte(b, '\n'); i >= 0 {
@@ -292,7 +324,7 @@ type RestartResult struct {
 // launchctl 的英文报错换成一句中文，认不出的原样带上
 func restartWhy(s string) string {
 	if strings.Contains(s, "Could not find service") {
-		return "系统里没有加载这个后台服务"
+		return tr("系统里没有加载这个后台服务")
 	}
 	return cut(s, 160)
 }
@@ -300,7 +332,7 @@ func restartWhy(s string) string {
 // 重启后当场实测。探针上报型和看数据文件的服务测不准，只能等下一次检查。
 func restartService(it Item) RestartResult {
 	if _, busy := restarting.LoadOrStore(it.ID, true); busy {
-		return RestartResult{State: "error", Msg: "正在重启中"}
+		return RestartResult{State: "error", Msg: tr("正在重启中")}
 	}
 	defer restarting.Delete(it.ID)
 	t0 := time.Now()
@@ -309,11 +341,11 @@ func restartService(it Item) RestartResult {
 	seq := eng.events.restart(it, t0.Unix())
 	if err != nil {
 		why := restartWhy(clean(out + " " + err.Error()))
-		eng.events.setMsg(seq, "没有重启成："+why)
+		eng.events.setMsg(seq, tr("没有重启成：{0}", why))
 		return RestartResult{State: "error", Msg: why}
 	}
 	if it.Kind == "push" || it.Kind == "fresh" {
-		eng.events.setMsg(seq, "等下次检查确认")
+		eng.events.setMsg(seq, tr("等下次检查确认"))
 		return RestartResult{State: "pending"}
 	}
 	time.Sleep(verifyFirst)
@@ -322,11 +354,11 @@ func restartService(it Item) RestartResult {
 		sec := int(time.Since(t0).Seconds())
 		if ok {
 			eng.record(it, true, ms, "")
-			eng.events.setMsg(seq, fmt.Sprintf("%d 秒后正常", sec))
+			eng.events.setMsg(seq, tr("{0} 秒后正常", sec))
 			return RestartResult{State: "recovered", Sec: sec}
 		}
 		if time.Since(t0) >= verifyFor {
-			eng.events.setMsg(seq, fmt.Sprintf("%d 秒后仍异常", sec))
+			eng.events.setMsg(seq, tr("{0} 秒后仍异常", sec))
 			return RestartResult{State: "failed", Sec: sec, Msg: msg}
 		}
 		time.Sleep(verifyEvery)
@@ -347,7 +379,7 @@ func readLog(r *http.Request, n int) (it *Item, text, stream string, hasErr bool
 	if errp != "" && r.URL.Query().Get("stream") == "err" {
 		p, stream = errp, "err"
 	}
-	text = "这个服务没有配置日志文件"
+	text = tr("这个服务没有配置日志文件")
 	if p != "" {
 		text = tailFile(p, n)
 	}
@@ -383,7 +415,7 @@ func registerWeb(mux *http.ServeMux) {
 		l := r.FormValue("label")
 		it := itemByLabel(l)
 		if r.Method != "POST" || l == "" || it == nil || it.NoRestart {
-			http.Error(w, "不允许", 400)
+			http.Error(w, tr("不允许"), 400)
 			return
 		}
 		jsonOut(w, restartService(*it))

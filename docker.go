@@ -17,7 +17,6 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -68,7 +67,7 @@ var (
 	dock      = &dockState{m: map[string]*dockC{}}
 	reNotID   = regexp.MustCompile(`[^a-z0-9_-]+`)
 	reANSI    = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
-	errNoDock = errors.New("没找到 Docker")
+	errNoDock = errors.New("没找到 Docker") // i18n:ok
 	// 这些端口不是网页，不给「打开网页」
 	notWeb = []int{22, 25, 53, 1433, 1521, 1883, 2181, 3306, 5432, 5672, 6379, 8883, 9092, 11211, 27017}
 )
@@ -121,7 +120,7 @@ func dockCall(method, path string, wait time.Duration, limit int64) ([]byte, err
 			Message string `json:"message"`
 		}
 		json.Unmarshal(b, &m)
-		err = fmt.Errorf("Docker 返回 %d %s", r.StatusCode, cut(m.Message, 120))
+		err = errors.New(tr("Docker 返回 {0} {1}", r.StatusCode, cut(m.Message, 120)))
 	}
 	return b, err
 }
@@ -188,28 +187,28 @@ func dockJudge(in dockInfo) (bad, rest string) {
 	switch s.Status {
 	case "running":
 		if s.Health != nil && s.Health.Status == "unhealthy" {
-			return "容器的健康检查没通过", ""
+			return tr("容器的健康检查没通过"), ""
 		}
 		return "", ""
 	case "restarting":
-		return "反复重启，上次退出码 " + strconv.Itoa(s.ExitCode), ""
+		return tr("反复重启，上次退出码 {0}", s.ExitCode), ""
 	case "dead":
-		return "容器已损坏，需要重建", ""
+		return tr("容器已损坏，需要重建"), ""
 	case "paused":
-		return "", "已暂停"
+		return "", tr("已暂停")
 	case "created":
-		return "", "还没启动过"
+		return "", tr("还没启动过")
 	}
 	p := in.HostConfig.RestartPolicy.Name
 	switch {
 	case p == "always" || p == "unless-stopped":
-		return "", "已停止"
+		return "", tr("已停止")
 	case s.OOMKilled:
-		return "内存超出上限，被系统结束", ""
+		return tr("内存超出上限，被系统结束"), ""
 	case s.ExitCode == 0 || s.ExitCode == 130 || s.ExitCode == 137 || s.ExitCode == 143: // Ctrl-C、强制结束、正常结束
-		return "", "已停止"
+		return "", tr("已停止")
 	}
-	return "意外退出，退出码 " + strconv.Itoa(s.ExitCode), ""
+	return tr("意外退出，退出码 {0}", s.ExitCode), ""
 }
 
 func (d *dockState) idFor(name string) string {
@@ -240,7 +239,7 @@ func (d *dockState) refresh(age time.Duration) {
 		d.mu.Lock()
 		d.at, d.down = now, len(d.m) > 0
 		for _, c := range d.m {
-			c.Running, c.Bad, c.Rest, c.use, c.cpuNS = false, "", "Docker 没在运行", nil, 0
+			c.Running, c.Bad, c.Rest, c.use, c.cpuNS = false, "", tr("Docker 没在运行"), nil, 0
 			c.seen = now // 连不上不等于被删了
 		}
 		d.mu.Unlock()
@@ -302,7 +301,7 @@ func (d *dockState) refresh(age time.Duration) {
 		c.Running, c.Started = g.in.State.Status == "running", g.in.State.StartedAt.Unix()
 		c.Bad, c.Rest = dockJudge(g.in)
 		if c.Bad == "" && c.Rest == "" && len(c.bumps) >= loopMin {
-			c.Bad = fmt.Sprintf("10 分钟内自动重启了 %d 次", len(c.bumps))
+			c.Bad = tr("10 分钟内自动重启了 {0} 次", len(c.bumps))
 		}
 		if !c.Running {
 			c.use, c.cpuNS = nil, 0
@@ -310,7 +309,7 @@ func (d *dockState) refresh(age time.Duration) {
 	}
 	for id, c := range d.m {
 		if !taken[id] {
-			c.Running, c.Bad, c.Rest, c.use, c.cpuNS = false, "", "容器已删除", nil, 0
+			c.Running, c.Bad, c.Rest, c.use, c.cpuNS = false, "", tr("容器已删除"), nil, 0
 			if now.Sub(c.seen) > dockGone || slices.Contains(cfg.Docker.Hide, c.Name) {
 				delete(d.m, id)
 				gone = append(gone, id)
@@ -353,14 +352,14 @@ func (d *dockState) publish() {
 	d.mu.Lock()
 	l, keep := []Item{}, map[string]string{}
 	if len(d.m) > 0 {
-		l = append(l, Item{ID: dockID, Name: "Docker", Group: "容器", Kind: "docker", Icon: "box", Note: "容器引擎", Every: 30 * time.Second})
+		l = append(l, Item{ID: dockID, Name: "Docker", Group: "容器" /* i18n:ok */, Kind: "docker", Icon: "box", Note: tr("容器引擎"), Every: 30 * time.Second})
 	}
 	for id, c := range d.m {
 		note := c.Image
 		if c.Project != "" {
 			note = c.Project + " · " + c.Image
 		}
-		l = append(l, Item{ID: id, Name: c.Name, Group: "容器", Kind: "docker", Icon: "box", Note: note, Label: dockPrefix + c.Name, LinkPort: c.Port, Every: 30 * time.Second})
+		l = append(l, Item{ID: id, Name: c.Name, Group: "容器" /* i18n:ok */, Kind: "docker", Icon: "box", Note: note, Label: dockPrefix + c.Name, LinkPort: c.Port, Every: 30 * time.Second})
 		keep[id] = c.Name
 	}
 	d.mu.Unlock()
@@ -391,7 +390,7 @@ func (d *dockState) load() {
 	d.mu.Lock()
 	for id, n := range m {
 		if reExtID.MatchString(id) {
-			d.m[id] = &dockC{Name: n, Rest: "Docker 没在运行", seen: time.Now()}
+			d.m[id] = &dockC{Name: n, Rest: tr("Docker 没在运行"), seen: time.Now()}
 		}
 	}
 	d.mu.Unlock()
@@ -417,7 +416,7 @@ func (d *dockState) probe(it Item) (bool, int, string) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		if d.down {
-			return false, 0, "Docker 没在运行，容器都停了"
+			return false, 0, tr("Docker 没在运行，容器都停了")
 		}
 		return true, 0, ""
 	}
@@ -537,7 +536,7 @@ func (d *dockState) cid(label string) (string, bool) {
 
 func (d *dockState) restart(cid string) (string, error) {
 	if cid == "" {
-		return "", errors.New("Docker 没在运行")
+		return "", errors.New(tr("Docker 没在运行"))
 	}
 	_, err := dockCall("POST", "/containers/"+url.PathEscape(cid)+"/restart?t=10", 40*time.Second, 1<<20)
 	d.refresh(0)
@@ -564,11 +563,11 @@ func dockUnpack(b []byte) string {
 
 func (d *dockState) logs(cid string, n int) string {
 	if cid == "" {
-		return "读不到日志：Docker 没在运行"
+		return tr("读不到日志：Docker 没在运行")
 	}
 	b, err := dockCall("GET", fmt.Sprintf("/containers/%s/logs?stdout=1&stderr=1&tail=%d", url.PathEscape(cid), n), 8*time.Second, 8<<20)
 	if err != nil {
-		return "读不到日志：" + shortErr(err)
+		return tr("读不到日志：{0}", shortErr(err))
 	}
 	return dockUnpack(b)
 }
