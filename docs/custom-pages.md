@@ -86,7 +86,7 @@ Set `local_model` at the top level of `config.json`. See the README.
 
 ## 3. Write a page
 
-For a fully custom page (a queue, a camera wall, a login flow), build from source and add one file. Files marked `private` replace the empty hooks in `ext_none.go`, so you never edit the core. Copy `ext_none.go` to `ext_mine.go`, change its first line to `//go:build private`, and fill in the hooks you need.
+For a fully custom page (a queue, a camera wall, a login flow), build from source and add one file. Files marked `private` replace the empty hooks in `app/ext_none.go`, so you never edit the core. Copy `app/ext_none.go` to `app/ext_mine.go`, change its first line to `//go:build private`, and fill in the hooks you need.
 
 This adds a service with its own page at `/queue`:
 
@@ -126,13 +126,13 @@ func privRegister(mux *http.ServeMux) {
 Then build with the tag and install:
 
 ```bash
-go build -tags private -ldflags="-s -w" -o mini-console . && ./mini-console install
+go build -tags private -ldflags="-s -w" -o mini-console ./app && ./mini-console install
 ```
 
 What you can reuse:
 
 - **Templates**: `head`, `foot`, and `hero` for the title.
-- **Styles**: `card`, `metrics`, `stat`, `chart`, `banner`, `events`, `pill`, `btn` in `web/app.css`. `web/svc.js` shows them in use.
+- **Styles**: `card`, `metrics`, `stat`, `chart`, `banner`, `events`, `pill`, `btn` in `app/web/app.css`. `app/web/svc.js` shows them in use.
 - **Scripts**: `window.mc` has `getJSON`, `post`, `h` (escape HTML), `ask` (confirm), `note` (toast), `mspark` (sparkline). `mcPlot` draws the charts.
 
 Groups use their Chinese names in the source: 网络 (network), AI, 影视 (media), 设备 (devices), 容器 (containers), 任务 (jobs).

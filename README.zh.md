@@ -112,7 +112,7 @@ mlx-vlm 休眠实测：一个 4B 4-bit 模型从 3.4 GB 降到约 94 MB，下一
 需要 Go 1.22 以上和 Xcode 命令行工具。
 
 ```bash
-go build -ldflags="-s -w" -o mini-console . && ./mini-console install
+go build -ldflags="-s -w" -o mini-console ./app && ./mini-console install
 ```
 
 只想试试：直接运行 `./mini-console`。
@@ -157,3 +157,7 @@ Docker 容器不用配置。不想看到就写 `"docker": { "off": true }`，只
 ## 许可证
 
 [MIT](LICENSE)
+
+## 致谢
+
+感谢 [Linux Do 社区](https://linux.do/)。

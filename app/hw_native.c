@@ -1,6 +1,6 @@
 // 直接读 macOS 内核和传感器计数器，不起子进程，不需要 root。
 // IOReport / SMC / HID 传感器是非公开接口：读不到就返回 -1，页面上那一项显示「—」，不影响其他指标。
-#include "native.h"
+#include "hw_native.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <IOKit/hidsystem/IOHIDEventSystemClient.h>

@@ -1,7 +1,7 @@
 //go:build demo
 
 // 在线演示：用造的数据把真实页面和接口的返回导出成静态文件，放到 GitHub Pages 上，不需要服务器。
-// 用法：go run -tags demo . demo <输出目录> <网址前缀，如 /mini-console>
+// 用法：go run -tags demo ./app demo <输出目录> <网址前缀，如 /mini-console>
 // 浏览器里的部分在 demo/demo.js：拦下请求、把时间挪到现在、模拟实时读数和重启。
 package main
 

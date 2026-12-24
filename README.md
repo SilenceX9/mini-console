@@ -112,7 +112,7 @@ The script verifies the download, installs to `~/.mini-console`, and starts at l
 Needs Go 1.22+ and the Xcode command line tools.
 
 ```bash
-go build -ldflags="-s -w" -o mini-console . && ./mini-console install
+go build -ldflags="-s -w" -o mini-console ./app && ./mini-console install
 ```
 
 To try it without installing, run `./mini-console`.
@@ -167,3 +167,7 @@ Docker containers need no setup. To turn them off, set `"docker": { "off": true 
 ## License
 
 [MIT](LICENSE)
+
+## Thanks
+
+Thanks to the [Linux Do community](https://linux.do/).

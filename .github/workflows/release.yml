@@ -18,10 +18,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: go test .
+      - run: go test ./app
       - name: Build
         run: |
-          go build -trimpath -ldflags="-s -w -X main.version=$GITHUB_REF_NAME" -o mini-console .
+          go build -trimpath -ldflags="-s -w -X main.version=$GITHUB_REF_NAME" -o mini-console ./app
           ./mini-console version
           tar -czf mini-console-darwin-arm64.tar.gz mini-console LICENSE
           shasum -a 256 mini-console-darwin-arm64.tar.gz > mini-console-darwin-arm64.tar.gz.sha256

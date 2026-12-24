@@ -58,7 +58,7 @@ window.fetch=function(u,o){var a=new URL(typeof u==='string'?u:u.url,location.hr
 var p=a.pathname;if(p.indexOf(D.base)===0)p=p.slice(D.base.length);if(p==='/cams/snap')return new Promise(function(r){scene(a.searchParams.get('src'),0).toBlob(function(b){r(new Response(b,{headers:{'X-Shot-Unix':String(now()-900)}}))},'image/jpeg',.85)});if(p==='/api/nav')return Promise.resolve(new Response('',{status:404}));
 return answer(p,a.search,o&&o.body).then(function(j){return new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json'}})},function(){return new Response('{}',{status:404})})};
 
-/* ---------- 流量：原始记录在这里现算，和 traffic.go 的 trafficFor 同一套口径 ---------- */
+/* ---------- 流量：原始记录在这里现算，和 page_traffic.go 的 trafficFor 同一套口径 ---------- */
 function size(b){return b>=1<<30?(b/(1<<30)).toFixed(b>=100*(1<<30)?0:1)+' GB':b>=1<<20?Math.round(b/(1<<20))+' MB':b>=1024?Math.round(b/1024)+' KB':b+' B'}
 function rank(m,n){var l=Object.keys(m).filter(function(k){return m[k]>0}).sort(function(a,b){return m[b]-m[a]}),s=l.reduce(function(a,k){return a+m[k]},0);return l.slice(0,n).map(function(k){return {key:k,label:k,known:true,total:size(m[k]),pct:Math.floor(m[k]*100/m[l[0]]),share:Math.floor(m[k]*100/s)}})}
 function flows(l,q){var src=q.get('src'),sub=q.get('sub'),g=q.get('group')==='1',date=q.get('date')||l[l.length-1].date,subs={},devs={},hosts={},direct={},up=0,down=0,conns=0,all=0,ds=0;

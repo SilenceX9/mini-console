@@ -1,11 +1,11 @@
 package main
 
-// 采集层的 Go 一侧：把 native.c 读到的累计计数换算成「这段时间里的真实平均值」。要在 Mac 上开着 cgo 编译。
+// 采集层的 Go 一侧：把 hw_native.c 读到的累计计数换算成「这段时间里的真实平均值」。要在 Mac 上开着 cgo 编译。
 
 /*
 #cgo CFLAGS: -O2 -Wall
 #cgo LDFLAGS: -framework IOKit -framework CoreFoundation -lIOReport
-#include "native.h"
+#include "hw_native.h"
 */
 import "C"
 
@@ -24,7 +24,7 @@ type rawSample struct {
 	pressure, thermal                  int
 	load, sysW, fan, fanMax, hot, avgT float64
 	ssd, gpu, gpuW                     float64
-	units                              []float64 // GB/s，顺序见 native.c 的 UNITS
+	units                              []float64 // GB/s，顺序见 hw_native.c 的 UNITS
 }
 
 // sensors=false 时不读温度/功耗/风扇和各单元流量（最慢的两步，占采样开销的大半），由调用方沿用上次的值。units 单独控制：没人看时不读，它不进历史

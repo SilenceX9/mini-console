@@ -1,6 +1,6 @@
 package main
 
-// 健康检查引擎：定时探测、历史记录（按小时汇总 + 最近 N 次）、连续失败告警（交给 notify.go 发）。
+// 健康检查引擎：定时探测、历史记录（按小时汇总 + 最近 N 次）、连续失败告警（交给 link_notify.go 发）。
 
 import (
 	"bytes"
@@ -27,7 +27,7 @@ type Item struct {
 	LinkHost              string // 「打开」指向另一台机器时填它的地址
 	LinkPort              int
 	Page                  string
-	Query                 *Query // 专用页面，见 pages.go
+	Query                 *Query // 专用页面，见 page_config.go
 	Cams                  *CamConf
 	Subs                  *SubConf
 	Traffic               *TrafConf

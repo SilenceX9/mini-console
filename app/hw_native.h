@@ -24,5 +24,5 @@ int mc_gpu_procs(mc_gpuproc *out, int max);
 void mc_gpu_delta(int slot, double *busy, double *watts);
 // 进程占的内存（字节，和活动监视器、top 的 MEM 同口径）；别的用户的进程读不到，返回 0
 uint64_t mc_footprint(int pid);
-// 距离上次调用这段时间里各单元搬的数据（GB/s），顺序见 native.c 的 UNITS；没有为 -1
+// 距离上次调用这段时间里各单元搬的数据（GB/s），顺序见 hw_native.c 的 UNITS；没有为 -1
 void mc_units(double *out);
