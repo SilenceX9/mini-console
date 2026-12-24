@@ -62,7 +62,7 @@ function flash(t){try{sessionStorage.setItem('flash',t)}catch(e){}}
 try{var fl=sessionStorage.getItem('flash');if(fl){sessionStorage.removeItem('flash');note(fl,'ok')}}catch(e){}
 var priv=window.mcPriv||{};
 var SITE={name:'',short:'',links:[]};try{SITE=JSON.parse(document.body.dataset.site)}catch(e){}
-window.mc={site:SITE,acts:acts,look:function(s){var k=look(s);return [k,label(s)]},mval:mval,mspark:mspark,heat:heat,eventHTML:eventHTML,mute:mute,unlink:unlink,svc:svc,openSvc:openSvc,when:when,dur:dur,mb:mb,hm:hm,hms:hms,md:md,isHome:isHome,setStale:function(v){if(stale!==v){stale=v;redraw()}},ask:ask,note:note,post:post,getJSON:getJSON,h:h,el:el,store:store,dialog:dialog,shot:camShot,age:age,flash:flash,copy:copyText,ic:ic,restartBusy:function(l){return !!busy[l]},state:function(){return state},stale:function(){return stale},poll:function(){glancePoll()},past:function(m){pastM=m;drawHome()},day:function(d){dayD=d;if(isHome&&state)drawHome()}};
+window.mc={site:SITE,acts:acts,look:function(s){var k=look(s);return [k,label(s)]},mval:mval,mspark:mspark,heat:heat,eventHTML:eventHTML,mute:mute,unlink:unlink,svc:svc,openSvc:openSvc,when:when,dur:dur,mb:mb,hm:hm,hms:hms,md:md,isHome:isHome,setStale:function(v){if(stale!==v){stale=v;redraw()}},ask:ask,note:note,post:post,getJSON:getJSON,h:h,el:el,store:store,dialog:dialog,shot:camShot,age:age,flash:flash,copy:copyText,ic:ic,restartBusy:function(l){return !!busy[l]},state:function(){return state},stale:function(){return stale},poll:function(){glancePoll()},home:function(){if(isHome)drawHome()},past:function(m){pastM=m;drawHome()},day:function(d){dayD=d;if(isHome&&state)drawHome()}};
 function glancePoll(){poll(true)}
 
 /* ---------- 重启和立即检查 ---------- */
@@ -245,9 +245,10 @@ var d=m.downs[0];$('#subline').textContent=d?(d.msg?d.msg+' · ':'')+(d.end?'共
 function drawHome(){if(!state)return;document.body.classList.toggle('past',!!pastM);var real=state;
 if(pastM){drawPastHead();state=pastState()}else drawHead1();
 try{drawList();if(curView()==='office')drawOffice()}finally{state=real}markSel()}
-function drawHead1(){var o=overall(),l=listed(state.svcs).filter(function(s){return !s.off}),n=l.length,on=n-count(l,'bad')-count(l,'unk'),y=state.sys,hd=$('#headline');
+function drawHead1(){var o=overall(),l=listed(state.svcs).filter(function(s){return !s.off}),n=l.length,on=n-count(l,'bad')-count(l,'unk'),y=state.sys,other=!!(window.mcLive&&mcLive.dev()),hd=$('#headline'); // 磁盘和开机时间是控制台这台的，看别的设备时不写
+
 hd.className='headline '+o[2];hd.lastElementChild.textContent=o[1];
-$('#subline').textContent=stale?'数据停在 '+hms(state.now)+'，正在重连':[n?on+'/'+n+' 个服务在线':'',n?'24 小时可用率 '+state.avg:'',y.disk<0?'':'磁盘剩 '+Math.round(y.diskFree)+' GB',y.upDays<0?'':y.upDays?'已开机 '+y.upDays+' 天':'开机不到 1 天'].filter(Boolean).join(' · ')}
+$('#subline').textContent=stale?'数据停在 '+hms(state.now)+'，正在重连':[n?on+'/'+n+' 个服务在线':'',n?'24 小时可用率 '+state.avg:'',other||y.disk<0?'':'磁盘剩 '+Math.round(y.diskFree)+' GB',other||y.upDays<0?'':y.upDays?'已开机 '+y.upDays+' 天':'开机不到 1 天'].filter(Boolean).join(' · ')}
 function redraw(){if(!state)return;drawStatus();drawNav();
 if(dr&&dr.kind==='svc'){drawHead();if(dr.tab==='info')drawInfo()}
 if(roomBox)drawRoom();if(window.mcSvc)mcSvc.draw();

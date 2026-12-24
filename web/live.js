@@ -58,7 +58,7 @@ setTile('cpu',big(0,'%'),'',whoTop('cpu',function(u){return u.cpu>=1?np(u.cpu)+'
 setTile('mem',big(2,'%'),'',whoTop('mb',function(u){return u.mb?M.mb(u.mb):''}));setTile('hot',v(3)<=0?'—':unit(n0(v(3)),'°C'),'',v(4)<0?'':'整机 '+n0(v(4))+' W');setPorts({nin:v(6),nout:v(7),dr:v(8),dw:v(9)});
 if(window.mcChip&&hw){var n=hw.cores||raw&&raw.cores.length||1,c=[];for(var i=0;i<n;i++)c.push(Math.max(v(0),0));mcChip.set({cores:c,gpu:Math.max(v(1),0),mem:Math.max(v(2),0),hot:v(3)>0?v(3):35,nin:v(6),nout:v(7),dr:v(8),dw:v(9),units:{bw:0,ane:[0,0],media:0}},hw,cur)}
 drawSparks();drawWho()}
-window.mcLive={HUE:HUE,past:function(p){if(!deck)return;var was=past;past=p;clearTimeout(easeOff);if(window.mcChip){if(p)mcChip.hurry(true);else easeOff=setTimeout(function(){mcChip.hurry(false)},900)}
+window.mcLive={HUE:HUE,dev:function(){return cur},past:function(p){if(!deck)return;var was=past;past=p;clearTimeout(easeOff);if(window.mcChip){if(p)mcChip.hurry(true);else easeOff=setTimeout(function(){mcChip.hurry(false)},900)}
 if(p)return drawPast();if(!was)return;$('#cname').textContent='';if(cur)showDev();else{if(raw&&window.mcChip)mcChip.set(raw,sys);drawTiles()}drawSparks();drawWho()}};
 function drawTiles(){if(!tiles.length)return;if(past)return drawPast();if(cur)return drawDev();if(!now)return;hotName();var set=setTile;
 set('cpu',unit(n0(now.cpu),'%')+AVG,'负载 '+now.load.toFixed(1),coreGroups().map(function(c){return c.name+' '+n0(avg(c.ids))+'%'}).join(' · '));
@@ -91,11 +91,12 @@ function checkOff(){var d=devs[cur];if(d&&offline(d)!==!!d.off)showDev()}
 function drawDevs(){if(!deck)return;var l=Object.keys(devs),box=$('#devs');if(!fixed&&cur&&!devs[cur])cur='';
 if(box){box.hidden=!l.length;box.innerHTML=[''].concat(l).map(function(id){return '<button type="button" data-dev="'+h(id)+'" class="'+(id===cur?'on':'')+'" aria-pressed="'+(id===cur)+'">'+h(id?devs[id].name:M.site.short)+'</button>'}).join('')+'<a class="devadd" href="/connect" title="添加设备" aria-label="添加设备">+</a>';tiles.forEach(function(t){t.setAttribute('href',cur?'/s/'+cur:'/hw')})}
 if(cur)showDev();else if(!past){$('#cname').textContent='';deck.classList.remove('off')}}
-if($('#devs'))$('#devs').onclick=function(e){var b=e.target.closest('[data-dev]');if(!b||b.dataset.dev===cur)return;cur=b.dataset.dev;M.store('dev',cur);if(window.mcDay)mcDay.dev(cur);drawDevs();if(!cur){if(raw&&window.mcChip&&!past)mcChip.set(raw,sys);drawTiles()}drawSparks();drawWho()};
+if($('#devs'))$('#devs').onclick=function(e){var b=e.target.closest('[data-dev]');if(!b||b.dataset.dev===cur)return;cur=b.dataset.dev;M.store('dev',cur);if(window.mcDay)mcDay.dev(cur);drawDevs();if(!cur){if(raw&&window.mcChip&&!past)mcChip.set(raw,sys);drawTiles()}drawSparks();drawWho();M.home()};
 
 /* ---------- 谁在用 ---------- */
 var by=M.store('whoby')||'cpu';
-function drawWho(){var box=$('#who');if(!box)return;$('#whottl').textContent=past?'当时谁在用':'谁在用';$('#whosub').textContent=past?past.who&&past.who.part?'当时只记录了服务':cur?M.site.short:'':cur?M.site.short+' · 1 分钟平均':by==='mb'?'':'1 分钟平均';$$('#whoby button').forEach(function(b){b.classList.toggle('on',b.dataset.by===by)});
+// 进程占用只有控制台这台机器有；看别的设备时整块收起，免得被当成那台的
+function drawWho(){var box=$('#who');if(!box)return;box.closest('section').hidden=!!cur;if(cur)return;$('#whottl').textContent=past?'当时谁在用':'谁在用';$('#whosub').textContent=past?past.who&&past.who.part?'当时只记录了服务':'':by==='mb'?'':'1 分钟平均';$$('#whoby button').forEach(function(b){b.classList.toggle('on',b.dataset.by===by)});
 var list=past?past.who?past.who.top:[]:procs;if(!past&&!procs.length)return;
 var a=list.slice().sort(function(x,y){return y[by]-x[by]}).filter(function(u){return by==='mb'||u[by]>=.1}).slice(0,6),mx=a.length?a[0][by]:1;
 box.innerHTML=a.map(function(u){var s=u.id&&M.svc(u.id);return '<div class="wrow '+by+'"'+(s?' data-open="'+h(u.id)+'" tabindex="0" role="button"':'')+'><span>'+h(u.name)+(u.n>1?'<em>×'+u.n+'</em>':'')+'</span><b>'+(by==='mb'?M.mb(u.mb):np(u[by])+'%')+'</b><i><u style="width:'+Math.max(u[by]*100/mx,1)+'%"></u></i></div>'}).join('')||'<p class="mut">'+(past?past.who?'当时空闲':'这个时间没有记录':'当前空闲')+'</p>'}
@@ -168,7 +169,7 @@ var full=!!(tiles.length||charts||$('#svc')),pAt=0;
 // 进程占用服务器已经按 1 分钟平均好了，6 秒换一次，排名不会来回跳
 function addProcs(p){if(pAt&&Date.now()-pAt<5500)return;pAt=Date.now();procs=p;drawWho();drawProcs()}
 function open(){if(es||document.hidden)return;es=new EventSource('/api/live'+(full?'':'?lite=1'));
-es.addEventListener('init',function(e){if(!full)return;var j=JSON.parse(e.data);sys=j.sys;procs=j.procs;buf=j.hist.rows.map(function(r){return {t:r.t+1,a:r.a}});skew=null;(j.devs||[]).forEach(addDev);drawDevs();if(window.mcDay)mcDay.dev(cur);if(charts&&range==='live')load();if(j.live.t)push(j.live);drawWho();drawProcs();drawMute()});
+es.addEventListener('init',function(e){if(!full)return;var j=JSON.parse(e.data);sys=j.sys;procs=j.procs;buf=j.hist.rows.map(function(r){return {t:r.t+1,a:r.a}});skew=null;(j.devs||[]).forEach(addDev);drawDevs();M.home();if(window.mcDay)mcDay.dev(cur);if(charts&&range==='live')load();if(j.live.t)push(j.live);drawWho();drawProcs();drawMute()});
 es.addEventListener('s',function(e){push(JSON.parse(e.data))});
 es.addEventListener('p',function(e){addProcs(JSON.parse(e.data))});
 es.addEventListener('d',function(e){addDev(JSON.parse(e.data))});
