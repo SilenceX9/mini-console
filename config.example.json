@@ -1,0 +1,13 @@
+{
+  "name": "Mac mini",
+  "short": "mini",
+  "links": [
+    { "url": "http://192.168.1.20:8780", "name": "LAN", "hint": "" }
+  ],
+  "services": [
+    { "id": "web", "name": "My site", "group": "Web", "check": "http", "target": "http://127.0.0.1:3000/", "expect": 200, "every": 60, "label": "com.example.web", "port": 3000 },
+    { "id": "db", "name": "Postgres", "group": "Data", "check": "tcp", "target": "127.0.0.1:5432" },
+    { "id": "backup", "name": "Nightly backup", "group": "Jobs", "check": "job", "label": "com.example.backup" }
+  ],
+  "local_model": { "type": "ollama", "url": "http://127.0.0.1:11434" }
+}
