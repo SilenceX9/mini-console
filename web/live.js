@@ -61,7 +61,7 @@ function drawSparks(){var d=devs[cur],t=Date.now()/1000-(skew||0),rows=cur?d?d.b
 
 /* ---------- 其他设备：首页可切过去看，设备自己的页面固定看它 ---------- */
 var deck=$('#tiles'),fixed=deck&&deck.dataset.dev||'',cur=fixed||(deck?M.store('dev')||'':''),devs={};
-function addDev(v){var d=devs[v.id],isNew=!d;if(isNew)d=devs[v.id]={pend:[],buf:[],textAt:0,now:null};var same=d.name===v.name;d.id=v.id;d.name=v.name;d.hw=v.hw;d.every=v.every;
+function addDev(v){var d=devs[v.id],isNew=!d;if(isNew)d=devs[v.id]={pend:[],buf:[],textAt:0,now:null};var same=d.name===v.name;d.id=v.id;d.name=v.name;d.hw=v.hw;d.every=v.every;d.last=v.last;
 if(v.hist)d.buf=v.hist.map(function(r){return {t:r[0],a:[r[1],r[2],r[3],r[4]]}});
 var l=v.live;if(l){if(!v.hist)d.buf.push({t:l.t/1000,a:[l.cpu,l.gpu,l.mem,l.hot]});if(d.buf.length>150)d.buf.shift();d.raw=l;d.pend.push(l);
 if(!d.now||l.t-d.textAt>=4900||v.hist){d.now=calm(d.pend);d.pend=[];d.textAt=l.t}}
@@ -70,7 +70,7 @@ if(!v.hist&&(isNew||!same))drawDevs();if(v.id===cur&&!v.hist)showDev()}
 function offline(d){return !d||!d.raw||Date.now()/1000-(skew||0)-d.raw.t/1000>Math.max(30,(d.every||0)*2.5)}
 function showDev(){var d=devs[cur];if(!d)return;d.off=offline(d);drawDev();
 if(window.mcChip&&d.hw){var z={cores:[],gpu:0,mem:0,hot:35,nin:0,nout:0,dr:0,dw:0,units:{bw:0,ane:[0,0],media:0}};mcChip.set(d.off?Object.assign(z,{cores:Array(d.hw.cores).fill(0)}):d.raw,d.hw,cur)}}
-function drawDev(){var d=devs[cur],l=d&&d.now;$('#cname').textContent=d?d.hw.chip+(d.off?' · 离线':''):'';if(!d)return;hotName(d.hw.tempOf);
+function drawDev(){var d=devs[cur],l=d&&d.now;$('#cname').textContent=d?d.hw.chip+(d.off?' · 离线'+(d.last?'，最后在线 '+M.when(d.last):''):''):'';deck.classList.toggle('off',!!(d&&d.off));if(!d)return;hotName(d.hw.tempOf);
 if(d.off||!l){['cpu','gpu','mem','hot'].forEach(function(k){setTile(k,'—','','')});setPorts({nin:-1,nout:-1,dr:-1,dw:-1});return}
 setTile('cpu',unit(n0(l.cpu),'%')+AVG,d.hw.cores+' 核',d.hw.types.length?coreGroups(d.hw,l).map(function(c){return c.name+' '+n0(avg(c.ids,l))+'%'}).join(' · '):'');
 setTile('gpu',l.gpu<0?'—':unit(n0(l.gpu),'%')+AVG,l.gpuW>=0?n1(l.gpuW)+' W':'',l.gpu<0?'读不到占用':[d.hw.gpuName||(d.hw.discrete?'':d.hw.gpuCores+' 核'),l.gpuMem>=0&&d.hw.gpuMemGB?'显存 '+n1(l.gpuMem)+' / '+d.hw.gpuMemGB+' GB':'',l.swing?'忙闲交替':''].filter(Boolean).join(' · '));
@@ -79,7 +79,7 @@ setTile('hot',l.hot<=0?'—':unit(n0(l.hot),'°C'),'',l.hot<=0?'读不到传感�
 function checkOff(){var d=devs[cur];if(d&&offline(d)!==!!d.off)showDev()}
 function drawDevs(){if(!deck)return;var l=Object.keys(devs),box=$('#devs');if(!fixed&&cur&&!devs[cur])cur='';
 if(box){box.hidden=!l.length;box.innerHTML=[''].concat(l).map(function(id){return '<button type="button" data-dev="'+h(id)+'" class="'+(id===cur?'on':'')+'" aria-pressed="'+(id===cur)+'">'+h(id?devs[id].name:M.site.short)+'</button>'}).join('')+'<a class="devadd" href="/connect" title="添加设备" aria-label="添加设备">+</a>';tiles.forEach(function(t){t.setAttribute('href',cur?'/s/'+cur:'/hw')})}
-if(cur)showDev();else $('#cname').textContent=''}
+if(cur)showDev();else{$('#cname').textContent='';deck.classList.remove('off')}}
 if($('#devs'))$('#devs').onclick=function(e){var b=e.target.closest('[data-dev]');if(!b||b.dataset.dev===cur)return;cur=b.dataset.dev;M.store('dev',cur);drawDevs();if(!cur){if(raw&&window.mcChip)mcChip.set(raw,sys);drawTiles()}drawSparks();drawWho()};
 
 /* ---------- 谁在用 ---------- */
@@ -108,12 +108,12 @@ $('#ptable').addEventListener('click',function(e){var b=e.target.closest('[data-
 window.addEventListener('resize',drawCharts);load();loadPeaks();
 setInterval(function(){if(!document.hidden&&range!=='live')load()},20000);setInterval(function(){if(!document.hidden)loadPeaks()},20000)}
 // 曲线下面的时刻：起点、三个中间点、现在
-function axis(box,t0,t1,rng){var o='';for(var i=0;i<4;i++){var t=t0+(t1-t0)*i/4;o+='<span>'+(rng==='7d'?M.md(t):M.hm(t))+'</span>'}o+='<span>现在</span>';if(box.innerHTML!==o)box.innerHTML=o}
+function axis(box,t0,t1,rng){var o='';for(var i=0;i<4;i++){var t=t0+(t1-t0)*i/4;o+='<span>'+(rng==='7d'||rng==='90d'?M.md(t):M.hm(t))+'</span>'}o+='<span>现在</span>';if(box.innerHTML!==o)box.innerHTML=o}
 window.mcAxis=axis;
 function win(){var t1=Math.max(data.rows.length?data.rows[data.rows.length-1].t:0,Date.now()/1000-(skew||0)-data.step);return [t1-data.span,t1]}
 function load(){var n=++reqN;$$('#hwrange button').forEach(function(b){b.classList.toggle('on',b.dataset.r===range)});
 M.getJSON('/api/metrics?r='+range).then(function(j){if(n!==reqN)return;data=j;drawCharts()}).catch(function(e){if(n===reqN&&!data)$('#hwsub').textContent='读取失败：'+e.message})}
-function stamp(t){return data.range==='live'?M.hms(t):data.range==='7d'?M.md(t)+' '+M.hm(t):M.hm(t)}
+function stamp(t){return data.range==='live'?M.hms(t):data.range==='7d'||data.range==='90d'?M.md(t)+' '+M.hm(t):M.hm(t)}
 function drawCharts(){if(!charts||!data)return;var w=win(),rows=data.rows,live=data.range==='live';
 DEFS.forEach(function(d){if(d.k==='cores')return;var box=$('[data-c="'+d.k+'"]',charts),idx=d.s.map(function(k){return K[k]}),max=d.max;
 if(!max){var m=0;rows.forEach(function(r){idx.forEach(function(i,n){m=Math.max(m,live||n?r.a[i]:r.m[i])})});max=d.base>1000?nice(m/1024,10)*1024:nice(m,d.base)}

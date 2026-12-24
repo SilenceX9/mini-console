@@ -167,3 +167,21 @@ func TestDeviceToken(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestHistoryLong(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "m.json")
+	h := newHistory()
+	base := time.Now().Unix() / 10800 * 10800
+	for i := int64(0); i < 48; i++ { // 12 小时
+		h.add(Live{T: (base + i*900) * 1000, CPU: float64(i)})
+	}
+	delete(h.tiers, "90d") // 旧版本存的文件里没有这一档
+	h.tiers["90d"] = &tier{Step: 10800, Keep: 720}
+	h.save(f)
+	n := newHistory()
+	n.load(f)
+	v := n.view("90d", 0)
+	if len(v.Rows) != 4 || v.Rows[0].Avg[0] != 5.5 || v.Rows[3].Max[0] != 47 {
+		t.Fatalf("%+v", v.Rows)
+	}
+}

@@ -141,7 +141,7 @@ var page = template.Must(template.New("").Funcs(funcs).Parse(`
 {{template "foot"}}{{end}}
 
 {{define "hw"}}{{template "head" .}}
-<div class="hero row"><div><h1>硬件</h1><p id="hwsub"></p></div><span class="sp"></span><div class="seg" id="hwrange"><button type="button" data-r="live">实时</button><button type="button" data-r="1h">1 小时</button><button type="button" data-r="24h">24 小时</button><button type="button" data-r="7d">7 天</button></div></div>
+<div class="hero row"><div><h1>硬件</h1><p id="hwsub"></p></div><span class="sp"></span><div class="seg" id="hwrange"><button type="button" data-r="live">实时</button><button type="button" data-r="1h">1 小时</button><button type="button" data-r="24h">24 小时</button><button type="button" data-r="7d">7 天</button><button type="button" data-r="90d">90 天</button></div></div>
 <div class="charts" id="charts"></div>
 <section class="panel"><div class="bar"><h2>进程</h2><small>CPU、GPU 为 1 分钟平均</small><span class="sp"></span></div><table class="ptable" id="ptable"><thead><tr><th>名称</th><th><button type="button" class="link" data-sort="cpu">CPU</button></th><th><button type="button" class="link" data-sort="gpu">GPU</button></th><th><button type="button" class="link" data-sort="mb">内存</button></th></tr></thead><tbody></tbody></table><p class="note1">CPU 和 GPU 是占整机的比例。内存包含已压缩和换出的部分。</p></section>
 <section class="panel" id="peaks"><div class="bar"><h2>高峰记录</h2><small>持续偏高时自动记下谁在用</small><span class="sp"></span><button type="button" class="link" id="sysmute"></button></div><div class="peaks" id="peaklist"><p class="mut">读取中…</p></div></section>

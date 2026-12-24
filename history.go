@@ -1,4 +1,4 @@
-// 指标历史：1 秒 × 10 分钟（只在内存里），10 秒 × 1 小时、2 分钟 × 24 小时、15 分钟 × 7 天（落盘 data/metrics.json）。
+// 指标历史：1 秒 × 10 分钟（只在内存里），10 秒 × 1 小时、2 分钟 × 24 小时、15 分钟 × 7 天、3 小时 × 90 天（落盘 data/metrics.json）。
 // 每格同时存平均和最高，拉长时间范围也不会把尖峰抹掉。
 package main
 
@@ -39,7 +39,7 @@ type History struct {
 }
 
 func newHistory() *History {
-	return &History{tiers: map[string]*tier{"live": {Step: 1, Keep: 600}, "1h": {Step: 10, Keep: 360}, "24h": {Step: 120, Keep: 720}, "7d": {Step: 900, Keep: 672}}}
+	return &History{tiers: map[string]*tier{"live": {Step: 1, Keep: 600}, "1h": {Step: 10, Keep: 360}, "24h": {Step: 120, Keep: 720}, "7d": {Step: 900, Keep: 672}, "90d": {Step: 10800, Keep: 720}}}
 }
 
 func (t *tier) add(at int64, v [histN]float64) {
@@ -116,7 +116,7 @@ type histFile struct {
 
 func (h *History) save(file string) {
 	f := histFile{histKeys, map[string][]histRow{}}
-	for _, name := range []string{"1h", "24h", "7d"} {
+	for _, name := range []string{"1h", "24h", "7d", "90d"} {
 		f.Tiers[name] = h.view(name, 0).Rows
 	}
 	writeAtomic(file, f)
@@ -141,6 +141,14 @@ func (h *History) load(file string) {
 				rows = rows[len(rows)-t.Keep:]
 			}
 			t.Rows = rows
+		}
+	}
+	if long := h.tiers["90d"]; len(long.Rows) == 0 { // 刚升级上来：先用 7 天的数据垫上，不从空白开始
+		for _, r := range h.tiers["7d"].Rows {
+			long.add(r.T, r.Avg)
+			for i, x := range r.Max {
+				long.cur.Max[i] = max(long.cur.Max[i], x)
+			}
 		}
 	}
 }

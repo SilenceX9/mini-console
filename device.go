@@ -93,6 +93,7 @@ type DevView struct {
 	Name  string       `json:"name"`
 	Every int          `json:"every"`
 	HW    *HW          `json:"hw"`
+	Last  int64        `json:"last"`
 	Live  *DevLive     `json:"live,omitempty"`
 	Hist  [][5]float64 `json:"hist,omitempty"`
 }
@@ -176,7 +177,7 @@ func devViews() []DevView {
 		if x.Device == nil {
 			continue
 		}
-		v := DevView{ID: x.ID, Name: x.Name, Every: x.Every, HW: x.Device}
+		v := DevView{ID: x.ID, Name: x.Name, Every: x.Every, HW: x.Device, Last: x.Last}
 		if s := devs[x.ID]; s != nil {
 			l := s.live
 			v.Live, v.Hist = &l, append([][5]float64(nil), s.hist...)
