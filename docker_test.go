@@ -161,6 +161,9 @@ func TestPower(t *testing.T) {
 			x.add(at.Unix(), v)
 		}
 	}
+	for _, x := range h.tiers { // 重启留下的重复格
+		x.Rows = append(x.Rows, x.Rows[max(len(x.Rows)-20, 0):]...)
+	}
 	m := &powerMeter{f: powerFile{Unit: "¥", Days: map[string]*powerDay{}}}
 	if m.setPrice("1", "¥") == nil {
 		t.Fatal("没读完旧数据不许存")

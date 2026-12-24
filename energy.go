@@ -93,14 +93,21 @@ func (m *powerMeter) load(file string, h *History) {
 	if len(week.Rows) > 0 {
 		from = week.Rows[0].T
 	}
-	for _, r := range long.Rows {
-		if r.T+long.Step <= from {
-			m.add(time.Unix(r.T, 0), float64(long.Step), r.Avg[i])
+	now := time.Now().Unix()
+	fill := func(v HistView, until int64) {
+		sum, n := map[int64]float64{}, map[int64]float64{}
+		for _, r := range v.Rows { // 重启会让同一格存两份，只能算一次
+			if r.T+v.Step <= until && r.Avg[i] > 0 {
+				sum[r.T] += r.Avg[i]
+				n[r.T]++
+			}
+		}
+		for t, s := range sum {
+			m.add(time.Unix(t, 0), min2f(float64(v.Step), float64(now-t)), s/n[t]) // 最后一格可能还没过完
 		}
 	}
-	for _, r := range week.Rows {
-		m.add(time.Unix(r.T, 0), float64(week.Step), r.Avg[i])
-	}
+	fill(long, from)
+	fill(week, math.MaxInt64)
 }
 
 func (m *powerMeter) save(file string) {
