@@ -6,7 +6,7 @@ So I wrote mini-console: one web page that shows what the machine is busy with, 
 
 [Live demo](https://silencex9.github.io/mini-console/) (nothing to install) · [中文说明](README.zh.md)
 
-![Watching load, going back to an outage, restarting a service (sample data)](docs/img/demo-en.gif)
+![Watching load, going back to an outage, restarting a service (sample data)](docs/img/demo-en.webp)
 
 ## Three things to try first
 

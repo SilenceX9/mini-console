@@ -6,7 +6,7 @@
 
 [在线演示](https://silencex9.github.io/mini-console/zh/)（不用安装） · [English](README.md)
 
-![看负载，拖回故障时刻，重启服务（演示数据）](docs/img/demo-zh.gif)
+![看负载，拖回故障时刻，重启服务（演示数据）](docs/img/demo-zh.webp)
 
 ## 最值得一试的三点
 
