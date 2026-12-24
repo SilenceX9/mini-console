@@ -83,9 +83,9 @@ var LANES=[-1.5,0,1.5],PORT=[{ax:'x',s:-1,i:true},{ax:'y',s:-1,i:false},{ax:'y',
 function makePaths(hx,hy,end){return PORT.map(function(p){return LANES.map(function(_,l){var e=p.ax==='x'?hx:hy,o=LANES[l],k=e+2.6+l*.9,j=o*1.75,f=function(a,b){return p.ax==='x'?[a*p.s,b]:[b,a*p.s]},a=[f(e,o),f(k,o),f(k+Math.abs(j-o),j),f(Math.max(end,k+3),j)],len=[0];for(var i=1;i<4;i++)len.push(len[i-1]+Math.hypot(a[i][0]-a[i-1][0],a[i][1]-a[i-1][1]));return {p:a,len:len}})})}
 function at(q,s){for(var i=1;i<4;i++)if(s<=q.len[i]||i===3){var t=(s-q.len[i-1])/(q.len[i]-q.len[i-1]);return [q.p[i-1][0]+(q.p[i][0]-q.p[i-1][0])*t,q.p[i-1][1]+(q.p[i][1]-q.p[i-1][1])*t]}}
 function level(v){return v>1024?Math.min(Math.log(v/1024)/Math.log(102400),1):0}
-var last=0,spin=0;
+var last=0,spin=0,hurry=1; // hurry：拖时间轴时柱子要跟得上手
 function draw(ts){var dt=Math.min((ts-last)/1000,.1)||.03;last=ts;
-var e=1-Math.exp(-dt*5),up=1-Math.exp(-dt/1.1),dn=1-Math.exp(-dt/2.6);if(still)e=up=dn=1;var ease=function(o,v){return o+(v-o)*(v>o?up:dn)};
+var e=1-Math.exp(-dt*5),up=1-Math.exp(-dt*hurry/1.1),dn=1-Math.exp(-dt*hurry/(hurry>1?1.1:2.6));if(still)e=up=dn=1;var ease=function(o,v){return o+(v-o)*(v>o?up:dn)};
 if(!L)return;
 if(aim){if(cores.length!==aim.cores.length)cores=aim.cores.map(function(){return 0});cores=cores.map(function(v,i){return ease(v,Math.max(aim.cores[i],0)/100)});gpu=ease(gpu,Math.max(aim.gpu,0)/100);mem=ease(mem,Math.max(aim.mem,0)/100);heat+=(Math.max(aim.hot,35)-heat)*up*.6;var u=aim.units;if(u){bw=ease(bw,Math.min(u.bw/60,1));[u.ane[0],u.ane[1],u.media].forEach(function(v,i){unit[i]=ease(unit[i],busy(v))})}[aim.nin,aim.nout,aim.dr,aim.dw].forEach(function(v,i){flow[i]=ease(flow[i],level(v))})}
 born+=dt;
@@ -113,9 +113,9 @@ var by=pt(-hx,hy,-.55),bx=pt(hx,-hy,-.55),bm=pt(hx,hy,-.55);g.globalCompositeOpe
 L.plates.forEach(function(b){box(b[0],b[1],b[2],b[3],0,.5,'#131824','#0d1119','#0a0d14','rgba(160,185,235,.26)')});
 // 方块按离镜头远近排序再画；刚切到一台机器时，从远到近依次升起
 var items=[],sec=ts/1000,rise=function(b){if(still)return 1;var q=Math.min(Math.max((born-.15-(b[0]+b[1]+20)*.022)/1.3,0),1);return 1-Math.pow(1-q,3)},add=function(b,h,v,k,s,raw){var q=rise(b);items.push([b[0]+b[2]/2+b[1]+b[3]/2,b[0],b[1],b[2],b[3],.22+h*q,v*q,k,s,raw*q])};
-L.gpu.forEach(function(b,i){var n=L.gpu.length,v=Math.min(Math.max(gpu*n-i,0),1),s=live('g'+i,gpu>.03?v:v*.05,dt);add(b,s.h*1.15,v,'gpu',s,v*(.35+.65*gpu))});
-L.cpu.forEach(function(c,i){var v=c.ids.reduce(function(a,j){return a+(cores[j]||0)},0)/c.ids.length,s=live('c'+i,v,dt);add(c.b,s.h*3.6,.04+v*.96,'cpu',s,v)});
-L.units.forEach(function(c){var v=unit[c.i],s=live('u'+c.i,v,dt);add(c.b,s.h*1.8,v,c.k,s,v)});
+L.gpu.forEach(function(b,i){var n=L.gpu.length,v=Math.min(Math.max(gpu*n-i,0),1),s=live('g'+i,gpu>.03?v:v*.05,dt*hurry);add(b,s.h*1.15,v,'gpu',s,v*(.35+.65*gpu))});
+L.cpu.forEach(function(c,i){var v=c.ids.reduce(function(a,j){return a+(cores[j]||0)},0)/c.ids.length,s=live('c'+i,v,dt*hurry);add(c.b,s.h*3.6,.04+v*.96,'cpu',s,v)});
+L.units.forEach(function(c){var v=unit[c.i],s=live('u'+c.i,v,dt*hurry);add(c.b,s.h*1.8,v,c.k,s,v)});
 // 内存：占用决定亮几格；读写越多，一道亮波沿着格子缓缓扫过
 L.mem.forEach(function(b,i){var n=L.mem.length,v=Math.min(Math.max(mem*n-i,0),1),wv=still?0:Math.pow(Math.max(0,Math.sin(sec*.9-i*4.4/n)),6)*bw;v*=.78+.22*wv;add(b,v*.6+wv*v*.16-.04,v*.8+wv*v*.2,'mem',null,0)});
 g.globalCompositeOperation='lighter';items.forEach(function(t){glow(t[1]+t[3]/2,t[2]+t[4]/2,.5,2.7,COL[t[7]],t[6]*.3*dim[t[7]])});g.globalCompositeOperation='source-over';
@@ -141,5 +141,5 @@ document.addEventListener('visibilitychange',kick);kick();
 window.mcChip={set:function(n,hw,id){var h=spec(n,hw),k=(id||'')+JSON.stringify(h);
 if(k!==sig){next={hw:h,sig:k,n:n};if(!L||still)apply();else if(!swap){cv.style.opacity=0;swap=setTimeout(function(){swap=0;if(next)apply()},450)}return}
 if(next){next=null;clearTimeout(swap);swap=0;cv.style.opacity=1}
-aim=n;if(still||performance.now()-last>900)draw(performance.now())},build:build};
+aim=n;if(still||performance.now()-last>900)draw(performance.now())},hurry:function(v){hurry=v?5:1},build:build};
 })();

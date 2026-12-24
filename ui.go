@@ -127,17 +127,20 @@ var page = template.Must(template.New("").Funcs(funcs).Parse(`
 {{define "home"}}{{template "head" .}}
 <div class="hero row"><div><h1 id="headline" class="headline"><i></i><span>检测中</span></h1><p id="subline"></p></div><span class="sp"></span><div class="seg dsw" id="devs" aria-label="看哪台设备" hidden></div></div>
 <div id="alerts" aria-live="polite"></div>
-{{template "deck" ""}}
+<div class="nowbox"><section class="panel day" id="day" aria-label="过去 24 小时"><div class="bar"><h2>过去 24 小时</h2><span class="dkey"><i></i>CPU<i></i>GPU<i></i>中断</span><span class="sp"></span><button type="button" class="link" id="dayback">回到现在</button></div>
+<div class="drail" role="slider" tabindex="0" aria-label="回看时间" aria-valuemin="0" aria-valuemax="1440"><canvas aria-hidden="true"></canvas><div class="dstrip" aria-hidden="true"></div><div class="dlate"></div><div class="dcur"><em>现在</em></div></div><div class="xax" aria-hidden="true"></div></section>
+{{template "deck" ""}}</div>
 <div class="cols2">
-<section class="panel" aria-label="服务"><div class="bar"><h2>服务</h2><div class="seg" id="filter"></div><span class="sp"></span><input type="search" id="q" placeholder="搜索" aria-label="搜索服务"><div class="seg" id="view" aria-label="显示方式"><button type="button" data-view="list">列表</button><button type="button" data-view="tiles">方块</button><button type="button" data-view="office">办公室</button></div></div>
+<section class="panel" aria-label="服务"><div class="bar"><h2>服务</h2><div class="seg" id="filter"></div><span class="sp"></span><input type="search" id="q" placeholder="搜索" aria-label="搜索服务"><div class="seg" id="view" aria-label="显示方式"><button type="button" data-view="brief">概要</button><button type="button" data-view="list">列表</button><button type="button" data-view="office">办公室</button></div></div>
 <div class="groups" id="list"></div>
 <div class="stage" id="stage" aria-label="办公室" hidden><div class="floors" id="floors" hidden></div><div class="scene" id="office"><img class="bg" loading="lazy" src="{{asset "img/office.webp"}}" alt="" width="1760" height="1074">
 <i class="led" style="left:46%;top:20%"></i><i class="led d2" style="left:49%;top:17%"></i><i class="led d3" style="left:36%;top:28%"></i><i class="led d2" style="left:20%;top:37%"></i><i class="led d3" style="left:55%;top:15%"></i>
 <div id="people"></div></div></div></section>
-<div class="rail"><section aria-label="占用排行"><div class="bar"><h2>谁在用</h2><small id="whosub"></small><span class="sp"></span><div class="seg" id="whoby"><button type="button" data-by="cpu">CPU</button><button type="button" data-by="gpu">GPU</button><button type="button" data-by="mb">内存</button></div></div><div class="who" id="who"><p class="mut">读取中…</p></div></section>
+<div class="rail"><section aria-label="占用排行"><div class="bar"><h2 id="whottl">谁在用</h2><small id="whosub"></small><span class="sp"></span><div class="seg" id="whoby"><button type="button" data-by="cpu">CPU</button><button type="button" data-by="gpu">GPU</button><button type="button" data-by="mb">内存</button></div></div><div class="who" id="who"><p class="mut">读取中…</p></div></section>
 <section aria-label="最近发生"><div class="bar"><h2>最近发生</h2><span class="sp"></span><button type="button" class="link" id="evmore" hidden></button></div><ul class="events" id="evlist"></ul></section></div>
 </div>
 <script type="application/json" id="boot">{{.Boot}}</script>
+<script defer src="{{asset "day.js"}}"></script>
 {{template "foot"}}{{end}}
 
 {{define "hw"}}{{template "head" .}}

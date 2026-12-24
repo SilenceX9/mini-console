@@ -170,6 +170,7 @@ func (s *procSampler) sample(memEvery time.Duration) {
 			loads.add(u.ID, now.Unix(), [loadN]float64{u.CPU, u.GPU, float64(u.MB)})
 		}
 	}
+	whos.add(now.Unix(), min2f(dt, 60), inst)
 	hub.send("p", topView(usage))
 	hub.send("u", svcs)
 }
@@ -249,6 +250,7 @@ func sysLoop() {
 	hist.load(metricsFile())
 	peaks.load(peaksFile())
 	loads.load(usageFile())
+	whos.load(whoFile())
 	go procLoop()
 	go func() {
 		n := 0
@@ -260,6 +262,7 @@ func sysLoop() {
 			}
 			if n%10 == 0 {
 				loads.save(usageFile())
+				whos.save(whoFile())
 			}
 		}
 	}()

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -183,5 +184,16 @@ func TestHistoryLong(t *testing.T) {
 	v := n.view("90d", 0)
 	if len(v.Rows) != 4 || v.Rows[0].Avg[0] != 5.5 || v.Rows[3].Max[0] != 47 {
 		t.Fatalf("%+v", v.Rows)
+	}
+}
+
+// 刚装好、一个服务都没有时，列表要是 []，前端才不会停在「检测中」
+func TestStateNoNull(t *testing.T) {
+	ingestServer(t)
+	b, _ := json.Marshal(buildState("x"))
+	for _, k := range []string{`"svcs":null`, `"floors":null`, `"events":null`} {
+		if strings.Contains(string(b), k) {
+			t.Error(k)
+		}
 	}
 }

@@ -5,6 +5,7 @@ A dashboard for an always-on Apple Silicon Mac: is everything running, what is u
 [中文说明](README.zh.md)
 
 - **Live chip view**: per-core CPU, GPU, Neural Engine, memory, temperature and power, read directly from the system. No root needed.
+- **24-hour timeline**: drag back to any moment and the whole page shows what the machine was doing, who was using it, and what was down.
 - **Services**: HTTP, TCP and launchd checks, history bars, logs, and one-click restart.
 - **Who is using it**: CPU, GPU and memory grouped by service, not by process.
 - **Alerts**: ntfy, Telegram, webhook or Feishu. Alerts are queued on disk, so a network outage or restart does not lose them.

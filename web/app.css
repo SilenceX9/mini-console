@@ -410,3 +410,31 @@ button.navmore{justify-content:flex-start;min-height:28px;padding:0 10px 0 36px;
 /* 离线的设备：只留芯片图和一句话，不摆一排空读数 */
 .deck.off .mtile,.deck.off .port{display:none}.deck.off{grid-template-rows:260px;grid-template-columns:minmax(0,1fr)}.deck.off .core{grid-area:1/1;opacity:.55}.deck.off .cname{font-size:14px;padding:0 12px}
 @media(max-width:760px){.chart .cvs canvas{height:92px}#charts{gap:10px}.chart .stackkey{gap:4px 10px}}
+
+/* ---------- 首页时间轴 ---------- */
+.nowbox{display:flex;flex-direction:column}.day{margin-bottom:12px;padding-bottom:12px}.day .bar{margin-bottom:4px}.day.off{display:none}
+.dkey{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);margin-left:6px}.dkey i{width:8px;height:3px;border-radius:2px;background:var(--c-cpu)}.dkey i+i,.dkey i:nth-of-type(2){background:var(--c-gpu);margin-left:8px}.dkey i:nth-of-type(3){background:var(--bad);margin-left:8px}
+#dayback{visibility:hidden}.day.past #dayback{visibility:visible}
+.drail{position:relative;height:76px;cursor:ew-resize;touch-action:pan-y;user-select:none;-webkit-user-select:none;outline:none}.drail canvas{display:block;width:100%;height:64px}
+.dstrip{position:absolute;left:0;right:0;bottom:0;height:6px;border-radius:3px;background:rgba(150,180,240,.08);overflow:hidden}.dstrip i{position:absolute;top:0;bottom:0}.dstrip .dn{min-width:3px;background:var(--bad)}.dstrip .rs{width:2px;background:#aab4c8}
+.dlate{position:absolute;top:0;bottom:0;right:0;background:rgba(12,15,21,.66);pointer-events:none;opacity:0;transition:opacity .2s}.day.past .dlate{opacity:1}
+.dcur{position:absolute;top:0;bottom:-3px;width:2px;margin-left:-1px;border-radius:2px;background:#dfe9ff;box-shadow:0 0 10px rgba(140,185,255,.8);pointer-events:none}.dcur em{position:absolute;top:0;left:8px;padding:1px 7px;border-radius:6px;background:#dfe9ff;color:#0b0f17;font-style:normal;font-size:12px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}.dcur.flip em{left:auto;right:8px}
+.day:not(.past) .dcur{opacity:.75}.day:not(.past) .dcur em{background:rgba(150,180,240,.16);color:var(--fg-soft);font-weight:500}.drail:focus-visible .dcur{box-shadow:0 0 0 3px rgba(106,166,245,.45)}.day.drag,.day.drag *{cursor:ew-resize}
+.day .xax{margin-top:7px}.headline time{color:var(--fg-soft);font-weight:400;margin-right:12px;font-variant-numeric:tabular-nums}
+body.past #alerts{opacity:.4}body.past #alerts:hover{opacity:1}body.past .row .acts,body.past .row .bars,body.past .row small,body.past .uph{visibility:hidden}body.past #filter{display:none}
+/* 概要 */
+.lane{display:grid;grid-template-columns:104px minmax(0,1fr) 112px;gap:12px;align-items:center;min-height:36px}.lane small{text-align:right;color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}.lane small.bad{color:var(--bad-fg)}
+button.ln{justify-content:flex-start;background:none;border-color:transparent;padding:0;min-height:32px;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}button.ln:hover{background:none;color:var(--acc)}
+.lt{position:relative;height:12px;border-radius:4px;background:rgba(69,185,124,.16)}.lt button{position:absolute;top:0;height:12px;min-height:0;min-width:4px;padding:0;border:0;border-radius:3px;background:var(--bad)}.lt button::after{content:"";position:absolute;inset:-12px -5px}.lt button:hover{background:#ff8582}.lane.hit .lt button{box-shadow:0 0 12px rgba(240,98,95,.8)}
+.lanes{padding-bottom:8px}.lanes+.calm{border-top:1px solid var(--bd-sub)}button.calm{width:100%;justify-content:flex-start;gap:9px;min-height:40px;padding:0;font-size:13px;color:var(--fg-soft);text-decoration:none;border-radius:0}button.calm .ic{margin-left:auto;color:var(--mut);transition:transform var(--t)}button.calm[aria-expanded=false] .ic{transform:rotate(-90deg)}
+.brow{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;padding:7px 0;align-items:center}.brow>span{color:var(--mut);font-size:12.5px}.brow>div{display:flex;flex-wrap:wrap;gap:6px}.brow .chipsvc{min-height:32px}
+/* 恢复：红转绿，扫过一道光，最后收起 */
+.alert.healed{--h:rgba(69,185,124,.2);animation:heal 5s var(--ease) forwards;overflow:hidden;position:relative;background:linear-gradient(90deg,rgba(69,185,124,.24),rgba(69,185,124,.06));box-shadow:inset 0 0 0 1px var(--ok-bd)}.alert.healed span{color:#a6e3c2}
+.alert.healed::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(190,255,220,.28) 50%,transparent 70%);transform:translateX(-100%);animation:sweep .9s .15s ease-out forwards}@keyframes sweep{to{transform:translateX(100%)}}
+@keyframes heal{0%{filter:hue-rotate(-130deg) saturate(1.6)}12%{filter:none}90%{opacity:1;max-height:80px;padding-block:10px}100%{opacity:0;max-height:0;padding-block:0}}
+/* 重启超过 3 秒：沿边框走的流光。做法参考 libraries.dev 的 Border Beam，这里用纯 CSS 另写 */
+@property --bm{syntax:"<angle>";inherits:false;initial-value:0deg}
+.note.beam{position:relative}.note.beam::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1.5px;pointer-events:none;background:conic-gradient(from var(--bm),transparent 0 58%,#3f8ef5 76%,#d6e8ff 88%,#c44fd0 95%,transparent);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:beam 2.2s linear infinite,rise .4s}@keyframes beam{to{--bm:360deg}}
+@media(max-width:760px){.nowbox .day{order:2;padding:12px 14px}.nowbox .deck:not(.off){grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:230px auto;gap:8px;margin-bottom:10px}.nowbox .deck .core{grid-area:1/1/2/5}
+.nowbox .deck .mtile{grid-area:auto;height:66px;padding:9px 10px}.nowbox .mtile canvas,.nowbox .mtile p,.nowbox .mtile small,.nowbox .mtile>b em{display:none}.nowbox .mtile>b{font-size:20px;margin-top:3px}.nowbox .mtile>b i{font-size:11px;margin-left:1px}.nowbox .mt-hd span{font-size:12px;gap:5px;white-space:nowrap}
+.nowbox .mtile:has(small.warn)>b{color:var(--warn)}.nowbox .mtile:has(small.bad)>b{color:var(--bad)}#subline{min-height:2.9em}.lane{grid-template-columns:80px minmax(0,1fr) 88px;gap:8px}.drail{height:84px}.drail canvas{height:72px}}

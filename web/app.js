@@ -62,7 +62,7 @@ function flash(t){try{sessionStorage.setItem('flash',t)}catch(e){}}
 try{var fl=sessionStorage.getItem('flash');if(fl){sessionStorage.removeItem('flash');note(fl,'ok')}}catch(e){}
 var priv=window.mcPriv||{};
 var SITE={name:'',short:'',links:[]};try{SITE=JSON.parse(document.body.dataset.site)}catch(e){}
-window.mc={site:SITE,acts:acts,look:function(s){var k=look(s);return [k,label(s)]},mval:mval,mspark:mspark,heat:heat,eventHTML:eventHTML,mute:mute,unlink:unlink,svc:svc,openSvc:openSvc,when:when,dur:dur,mb:mb,hm:hm,hms:hms,md:md,isHome:isHome,setStale:function(v){if(stale!==v){stale=v;redraw()}},ask:ask,note:note,post:post,getJSON:getJSON,h:h,el:el,store:store,dialog:dialog,shot:camShot,age:age,flash:flash,copy:copyText,ic:ic,restartBusy:function(l){return !!busy[l]},state:function(){return state},stale:function(){return stale},poll:function(){glancePoll()}};
+window.mc={site:SITE,acts:acts,look:function(s){var k=look(s);return [k,label(s)]},mval:mval,mspark:mspark,heat:heat,eventHTML:eventHTML,mute:mute,unlink:unlink,svc:svc,openSvc:openSvc,when:when,dur:dur,mb:mb,hm:hm,hms:hms,md:md,isHome:isHome,setStale:function(v){if(stale!==v){stale=v;redraw()}},ask:ask,note:note,post:post,getJSON:getJSON,h:h,el:el,store:store,dialog:dialog,shot:camShot,age:age,flash:flash,copy:copyText,ic:ic,restartBusy:function(l){return !!busy[l]},state:function(){return state},stale:function(){return stale},poll:function(){glancePoll()},past:function(m){pastM=m;drawHome()},day:function(d){dayD=d;if(isHome&&state)drawHome()}};
 function glancePoll(){poll(true)}
 
 /* ---------- 重启和立即检查 ---------- */
@@ -70,7 +70,7 @@ var busy={},checking={};
 function restart(label,name,extra){if(busy[label])return;var s=byLabel(label);
 if(!extra)extra=priv.restartNote&&priv.restartNote(label);
 ask('重启 '+name+'？',extra||(s&&s.status==='bad'?'这个服务现在异常，重启试试能否恢复。':'服务会中断几秒。'),'重启',true).then(function(yes){if(!yes||busy[label])return;busy[label]=true;redraw();
-var w=note('正在重启 '+name+'…','wait');
+var w=note('正在重启 '+name+'…','wait');setTimeout(function(){w.classList.add('beam')},3000); // 超过 3 秒才加流光
 post('/restart',{label:label}).then(function(j){w.remove();
 var log={label:'查看日志',run:function(){openLog(label,name)}};
 if(j.state==='recovered')note(name+' 已恢复正常（'+j.sec+' 秒）','ok');
@@ -210,9 +210,9 @@ if(n){g.fillStyle='#fff';g.font='bold 22px sans-serif';g.textAlign='center';g.te
 var l=$('link[rel=icon]')||document.head.appendChild(el('<link rel="icon">'));l.href=c.toDataURL()}
 // 一句话总状态：[短句, 长句, 样式]
 function overall(){var all=state.svcs,bad=count(all,'bad'),warn=count(all,'warn'),unk=count(all,'unk');
-if(stale)return ['连接中断','连不上控制台','warn'];if(bad)return [bad+' 个异常',bad+' 个服务异常','bad'];if(unk===all.length)return ['检测中','检测中',''];
+if(stale)return ['连接中断','连不上控制台','warn'];if(bad)return [bad+' 个异常',bad+' 个服务异常','bad'];if(all.length&&unk===all.length)return ['检测中','检测中',''];
 var hw=state.hw||[];if(hw.length)return [hw[0],(warn?warn+' 个服务不稳定，':'服务正常，')+hw.join('、'),'warn'];
-if(warn)return [warn+' 个不稳定','全部在线，'+warn+' 个不稳定','warn'];return ['全部正常','服务全部正常','ok']}
+if(warn)return [warn+' 个不稳定','全部在线，'+warn+' 个不稳定','warn'];return all.length?['全部正常','服务全部正常','ok']:['运行正常','运行正常','ok']}
 function drawStatus(){if(!state)return;var o=overall(),sum=$('#sum'),bad=count(state.svcs,'bad');
 if(sum){sum.className='sum '+o[2];sum.textContent=o[0]}
 document.title=(stale?'连接中断 · ':bad?'（'+bad+' 异常）':'')+SITE.name;
@@ -236,20 +236,32 @@ var navIds=null,side=$('.side');if(side)window.addEventListener('pagehide',funct
 var floor=-1,query='',filter='all',view=null,open_={},allEvents=false,allAlerts=false,roomBox=null,roomName=null,officeSig='',listHTML='';
 function eventBox(ev){var box=$('#evlist'),top=box.scrollTop;box.innerHTML=ev.slice(0,allEvents?60:6).map(function(e){return '<li class="'+h(e.type)+'"'+(svc(e.id)?' data-open="'+h(e.id)+'" tabindex="0" role="button"':'')+'>'+eventHTML(e,true)+'</li>'}).join('')||'<li class="empty">还没有记录</li>';box.scrollTop=top;
 var more=$('#evmore');more.hidden=ev.length<=6;more.textContent=allEvents?'收起':'全部 '+ev.length+' 条'}
+var pastM=null,dayD=null,healed={};
+// 回看时把每个服务换成当时的状态，列表和办公室不用另写一套
+function pastState(){return Object.assign({},state,{svcs:state.svcs.map(function(s){var d=pastM.downs.filter(function(x){return x.id===s.id})[0];return Object.assign({},s,d?{status:'bad',detail:d.msg||'中断',since:d.start,sleep:'',off:false}:{status:'ok',detail:'',sleep:'',off:false,running:false})})})}
+function drawPastHead(){var m=pastM,n=m.downs.length,hd=$('#headline'),names=m.downs.slice(0,2).map(function(d){var s=svc(d.id);return s?s.short:d.name}).join('、');
+hd.className='headline '+(n?'bad':m.row?'ok':'');hd.lastElementChild.innerHTML='<time>'+when(m.t)+'</time>'+h(n?(n>2?n+' 个服务中断':names+' 中断'):m.restart?'重启 '+m.restart.name:m.row?'服务正常':'没有记录');
+var d=m.downs[0];$('#subline').textContent=d?(d.msg?d.msg+' · ':'')+(d.end?'共中断 '+dur(d.end-d.start):'到现在还没恢复'):dur(Math.round((state.now-m.t)/60)*60)+'前'}
+function drawHome(){if(!state)return;document.body.classList.toggle('past',!!pastM);var real=state;
+if(pastM){drawPastHead();state=pastState()}else drawHead1();
+try{drawList();if(curView()==='office')drawOffice()}finally{state=real}markSel()}
 function drawHead1(){var o=overall(),l=listed(state.svcs).filter(function(s){return !s.off}),n=l.length,on=n-count(l,'bad')-count(l,'unk'),y=state.sys,hd=$('#headline');
 hd.className='headline '+o[2];hd.lastElementChild.textContent=o[1];
-$('#subline').textContent=stale?'数据停在 '+hms(state.now)+'，正在重连':[on+'/'+n+' 个服务在线','24 小时可用率 '+state.avg,y.disk<0?'':'磁盘剩 '+Math.round(y.diskFree)+' GB',y.upDays<0?'':y.upDays?'已开机 '+y.upDays+' 天':'开机不到 1 天'].filter(Boolean).join(' · ')}
+$('#subline').textContent=stale?'数据停在 '+hms(state.now)+'，正在重连':[n?on+'/'+n+' 个服务在线':'',n?'24 小时可用率 '+state.avg:'',y.disk<0?'':'磁盘剩 '+Math.round(y.diskFree)+' GB',y.upDays<0?'':y.upDays?'已开机 '+y.upDays+' 天':'开机不到 1 天'].filter(Boolean).join(' · ')}
 function redraw(){if(!state)return;drawStatus();drawNav();
 if(dr&&dr.kind==='svc'){drawHead();if(dr.tab==='info')drawInfo()}
 if(roomBox)drawRoom();if(window.mcSvc)mcSvc.draw();
 if(!isHome)return;
-drawHead1();drawAlerts(state.svcs.filter(function(s){return s.status==='bad'}));drawList();if(curView()==='office')drawOffice();eventBox(state.events);markSel()}
+drawAlerts(state.svcs.filter(function(s){return s.status==='bad'}));eventBox(state.events);drawHome()}
 
 function alertHTML(s){return '<div class="alert"><b>'+h(s.name)+'</b><span>'+h(s.detail)+(s.since?' · '+when(s.since)+' 起':'')+'</span><button type="button" data-open="'+h(s.id)+'">详情</button>'+
 (s.restart?'<button type="button" class="danger" data-restart="'+h(s.label)+'" data-name="'+h(s.name)+'"'+(busy[s.label]?' disabled':'')+'>'+(busy[s.label]?'重启中…':'重启')+'</button>':'')+'</div>'}
 // 异常超过 3 个就合并成一条汇总，免得把整页顶下去
-function drawAlerts(bad){var box=$('#alerts');if(bad.length<=3){box.innerHTML=bad.map(alertHTML).join('');return}
-box.innerHTML='<div class="alert many"><b>'+bad.length+' 个服务异常</b><div class="chips">'+bad.slice(0,8).map(function(s){return '<button type="button" data-open="'+h(s.id)+'">'+h(s.short)+'</button>'}).join('')+(bad.length>8?'<em>等</em>':'')+'</div><button type="button" id="alertmore">'+(allAlerts?'收起':'展开')+'</button></div>'+(allAlerts?'<div class="alertlist">'+bad.map(alertHTML).join('')+'</div>':'')}
+var alertSig='';
+function healedHTML(){return Object.keys(healed).map(function(id){var s=svc(id);return s?'<div class="alert healed"><b>'+h(s.name)+'</b><span>已恢复'+(healed[id]?'，中断 '+dur(healed[id]):'')+'</span></div>':''}).join('')}
+function drawAlerts(bad){var box=$('#alerts'),out=alertsHTML(bad)+healedHTML();if(out!==alertSig){alertSig=out;box.innerHTML=out}}
+function alertsHTML(bad){if(bad.length<=3)return bad.map(alertHTML).join('');
+return '<div class="alert many"><b>'+bad.length+' 个服务异常</b><div class="chips">'+bad.slice(0,8).map(function(s){return '<button type="button" data-open="'+h(s.id)+'">'+h(s.short)+'</button>'}).join('')+(bad.length>8?'<em>等</em>':'')+'</div><button type="button" id="alertmore">'+(allAlerts?'收起':'展开')+'</button></div>'+(allAlerts?'<div class="alertlist">'+bad.map(alertHTML).join('')+'</div>':'')}
 
 function matches(s){if(filter!=='all'&&s.status!==filter)return false;if(!query)return true;return (s.name+' '+s.short+' '+s.group+' '+(s.status==='bad'?s.detail:'')).toLowerCase().indexOf(query)>=0}
 function searching(){return !!query||filter!=='all'}
@@ -269,13 +281,25 @@ sign.innerHTML='<b>'+h(r.group)+'</b><span>'+(m.length-b-count(m,'unk'))+'/'+m.l
 r.seats.forEach(function(p){var s=svc(p.id),seat=$('.seat[data-id="'+p.id+'"]'),t=$('.tag[data-tag="'+p.id+'"]');if(!seat)return;var dim=searching()&&!matches(s);
 seat.classList.toggle('bad',s.status==='bad');seat.classList.toggle('warn',s.status==='warn');seat.classList.toggle('unk',s.status==='unk');seat.classList.toggle('dim',dim);
 var img=seat.firstElementChild,src=s.status==='bad'?p.down:p.img;if(img.getAttribute('src')!==src)img.setAttribute('src',src);
-seat.title=s.name+'：'+label(s);seat.classList.toggle('asleep',look(s)==='sleep');t.className='tag '+s.status+(look(s)==='sleep'?' asleep':'')+(dim?' dim':'');t.lastElementChild.textContent=s.status==='bad'?'! '+(s.since?dur(state.now-s.since):'异常'):''})});
+seat.title=s.name+'：'+label(s);seat.classList.toggle('asleep',look(s)==='sleep');t.className='tag '+s.status+(look(s)==='sleep'?' asleep':'')+(dim?' dim':'');t.lastElementChild.textContent=s.status==='bad'?'! '+(s.since&&!pastM?dur(state.now-s.since):'异常'):''})});
 // 同屏很多异常时只给最早的 3 个挂气泡，其余靠红光
 $$('.tag.bad',$('#people')).forEach(function(t,i){t.classList.toggle('quiet',i>=3)})}
 // 搜索时当前楼层没有匹配项就切到有的那层
 function followSearch(){if(!searching()||floorCount(state.floors[floor],matches))return;for(var i=0;i<state.floors.length;i++)if(floorCount(state.floors[i],matches)){floor=i;return}}
 
-function curView(){var v=view||store('view2')||(state.svcs.length>40?'tiles':'list');return v==='tiles'||v==='office'?v:'list'}
+function curView(){var v=view||store('view3');return v==='list'||v==='office'?v:'brief'}
+/* 概要：有过中断的画成 24 小时的横条，其余只留名字 */
+var LANES=6;
+function laneHTML(s,l){var d=dayD,end=state.now,len=d.span,x=function(t){return Math.min(Math.max(1-(end-t)/len,0),1)*100},total=0,openD=null;l.forEach(function(e){total+=Math.min(e.end||end,end)-Math.max(e.start,end-len);if(!e.end)openD=e});
+var hit=pastM&&pastM.downs.some(function(e){return e.id===s.id});
+return '<div class="lane'+(hit?' hit':'')+'"><button type="button" class="ln" data-open="'+h(s.id)+'">'+h(s.short)+'</button><div class="lt">'+l.map(function(e){var a=x(e.start),b=e.end?x(e.end):100;return '<button type="button" data-at="'+Math.round(e.end?(e.start+Math.min(e.end,end))/2:Math.max(e.start,end-len)+60)+'" style="left:'+a.toFixed(2)+'%;width:'+(b-a).toFixed(2)+'%" title="'+h(when(e.start)+' 起，'+(e.end?'中断 '+dur(e.end-e.start):'还没恢复'))+'" aria-label="回看 '+h(s.name)+' '+when(e.start)+' 的中断"></button>'}).join('')+'</div><small class="'+(openD?'bad':'')+'">'+(openD?'异常中':(l.length>1?l.length+' 次，共 ':'中断 ')+dur(Math.max(Math.round(total),1)))+'</small></div>'}
+function briefHTML(all){if(!all.length)return '<p class="mut none">还没有服务。<a href="/connect">去接入第一个</a></p>';var by={},ids=[];if(dayD&&!searching())dayD.downs.forEach(function(e){if(!svc(e.id))return;if(!by[e.id]){by[e.id]=[];ids.push(e.id)}by[e.id].push(e)});
+ids.sort(function(a,b){var o=function(i){return by[i].some(function(e){return !e.end})?0:1},z=function(i){return by[i][by[i].length-1].start};return o(a)-o(b)||z(b)-z(a)});
+var cut=ids.length>LANES+1&&!open_._lanes,vis=cut?ids.slice(0,LANES):ids,rest=all.filter(function(s){return matches(s)&&(searching()||!by[s.id]&&(!s.fam||s.status==='bad'||s.status==='warn'))});
+var fold=store('briefshut'),shut=!searching()&&(fold===null?innerWidth<=760:fold==='1'),groups=[];$$('#nav .ng').forEach(function(e){groups.push(e.dataset.g)});rest.forEach(function(s){if(groups.indexOf(s.area)<0)groups.push(s.area)});
+return (ids.length?'<div class="lanes">'+vis.map(function(id){return laneHTML(svc(id),by[id])}).join('')+(ids.length>LANES+1?'<button type="button" class="link fold" data-fold="_lanes">'+(cut?'另外 '+(ids.length-LANES)+' 个也中断过':'收起')+'</button>':'')+'</div>':'')+
+(rest.length?(searching()?'':'<button type="button" class="link calm" data-calm aria-expanded="'+!shut+'"><i class="dot '+(count(rest,'bad')?'bad':count(rest,'warn')?'warn':'ok')+'"></i>'+(ids.length?'其余 ':'')+rest.length+' 个，24 小时内没有中断'+ic('chev')+'</button>')+
+(shut?'':groups.map(function(g){var a=byRank(rest.filter(function(s){return s.area===g}));return a.length?'<div class="brow"><span>'+h(g)+'</span><div>'+a.map(tileHTML).join('')+'</div></div>':''}).join('')):ids.length?'':'<p class="mut none">没有匹配的服务</p>')}
 // 常用操作直接放在行上，平时压暗，指到才亮；没有的功能留空位，列才对得齐
 function rowActs(s){var none='<span class="ab"></span>',n=h(s.name);
 function btn(cls,icon,title,attrs){return '<button type="button" class="ab '+cls+'" title="'+title+'" aria-label="'+title+' '+n+'" '+attrs+'>'+ic(icon)+'</button>'}
@@ -292,6 +316,7 @@ function drawList(){var all=state.svcs,v=curView();
 $('#filter').innerHTML=[['all','全部',listed(all).length],['bad','异常',count(all,'bad')],['warn','不稳定',count(all,'warn')]].map(function(f){return f[0]==='all'||f[2]||filter===f[0]?'<button type="button" data-filter="'+f[0]+'" class="'+(filter===f[0]?'on ':'')+f[0]+'">'+f[1]+' <b>'+f[2]+'</b></button>':''}).join('');
 $$('#view button').forEach(function(b){b.classList.toggle('on',b.dataset.view===v)});
 var list=$('#list');$('#stage').hidden=v!=='office';list.hidden=v==='office';if(v==='office')return;
+if(v==='brief'){list.className='groups brief';var bh=briefHTML(all);if(bh!==listHTML){listHTML=bh;var fo=document.activeElement,fk=fo&&list.contains(fo)&&(fo.dataset.row||fo.dataset.at||fo.dataset.open);list.innerHTML=bh;if(fk){var fe=$('[data-row="'+fk+'"],[data-at="'+fk+'"],[data-open="'+fk+'"]',list);if(fe)fe.focus({preventScroll:true})}}return}
 var groups=[];$$('#nav .ng').forEach(function(e){groups.push(e.dataset.g)});all.forEach(function(s){if(groups.indexOf(s.area)<0)groups.push(s.area)});var inGroup=function(g){return all.filter(function(s){return s.area===g})};
 // 服务很多时，有异常和不稳定的组排到前面
 if(all.length>40)groups=byRank(groups.map(function(g){var m=inGroup(g);return {g:g,status:count(m,'bad')?'bad':count(m,'warn')?'warn':'ok'}})).map(function(x){return x.g});
@@ -299,7 +324,6 @@ var focus=document.activeElement&&document.activeElement.dataset?document.active
 list.className='groups '+v;
 var first=true,html=groups.map(function(g){var m=inGroup(g),a=byRank(m.filter(function(s){return matches(s)&&(!s.fam||searching()||s.status==='bad'||s.status==='warn')}));if(!a.length)return '';var b=count(m,'bad');
 var head='<h3>'+h(g)+'<em class="'+(b?'bad':'')+'">'+(searching()?'匹配 '+a.length:b?b+' 个异常':m.filter(function(s){return !s.fam}).length)+'</em></h3>';
-if(v==='tiles')return '<section>'+head+'<div class="chipgrid">'+a.map(tileHTML).join('')+'</div></section>';
 var need=Math.max(GROUP_MAX,b),cut=!searching()&&!open_[g]&&a.length>need+1;
 if(first){first=false;head=head.replace('</h3>','<small class="uph"><span>最近 30 次检查</span><span>24 小时</span></small></h3>')}
 return '<section>'+head+(cut?a.slice(0,need):a).map(rowHTML).join('')+(a.length>GROUP_MAX+1&&!searching()?'<button type="button" class="link fold" data-fold="'+h(g)+'">'+(cut?'展开其余 '+(a.length-need)+' 个':'收起')+'</button>':'')+'</section>'}).join('')||'<p class="mut none">没有匹配的服务</p>';
@@ -315,8 +339,11 @@ function drawRoom(){if(!roomBox)return;var m=inGroup(roomName),q=$('input',roomB
 $('.dh b',roomBox).textContent=roomName+' · '+m.length+' 个服务'+(count(m,'bad')?' · '+count(m,'bad')+' 个异常':'');
 var box=$('.people',roomBox),top=box.scrollTop;box.innerHTML=a.map(function(s){return '<button type="button" class="person '+s.status+'" data-open="'+h(s.id)+'"><img loading="lazy" src="'+h(s.img)+'" alt=""><span><i class="dot '+s.status+'"></i><b>'+h(s.short)+'</b></span><small>'+(s.status==='bad'?h(s.detail):label(s)+(s.up?' · '+h(s.up):''))+'</small></button>'}).join('')||'<p class="mut">没有匹配的服务</p>';box.scrollTop=top}
 
+// 刚恢复的服务：告警条转绿，写明断了多久，几秒后收起
+function heal(was){if(!isHome||!was)return;var any=false;was.svcs.forEach(function(o){if(o.status!=='bad')return;var s=svc(o.id);if(!s||s.status!=='ok'&&s.status!=='warn')return;var e=state.events.filter(function(e){return e.type==='up'&&e.id===o.id})[0];any=true;healed[o.id]=e?e.dur||0:0;setTimeout(function(){delete healed[o.id];redraw()},5000)});
+var changed=any||state.svcs.some(function(s){var o=was.svcs.filter(function(x){return x.id===s.id})[0];return o&&o.status!==s.status});if(changed&&window.mcDay)mcDay.reload()}
 var polling=false,again=false;
-function poll(force){if(document.hidden&&!force)return;if(polling){again=again||!!force;return}polling=true;getJSON('/api/state').then(function(j){state=j;stale=false;redraw();if(dr&&dr.kind==='svc'&&dr.tab==='info')loadInfo()}).catch(function(){if(state){stale=true;redraw()}}).finally(function(){polling=false;if(again){again=false;poll(true)}})}
+function poll(force){if(document.hidden&&!force)return;if(polling){again=again||!!force;return}polling=true;getJSON('/api/state').then(function(j){var was=state;state=j;stale=false;heal(was);redraw();if(dr&&dr.kind==='svc'&&dr.tab==='info')loadInfo()}).catch(function(){if(state){stale=true;redraw()}}).finally(function(){polling=false;if(again){again=false;poll(true)}})}
 
 /* ---------- 事件 ---------- */
 document.addEventListener('click',function(e){var t=e.target,b;
@@ -335,12 +362,14 @@ if(b=t.closest('[data-check]')){checkNow(b.dataset.check);return}
 if(b=t.closest('[data-log]')){openLog(b.dataset.log,b.dataset.name);return}
 if(b=t.closest('[data-restart]')){restart(b.dataset.restart,b.dataset.name,b.dataset.note||'');return}
 if(t.closest('a'))return;
+if(b=t.closest('[data-at]')){if(window.mcDay)mcDay.go(+b.dataset.at);return}
+if(b=t.closest('[data-calm]')){store('briefshut',b.getAttribute('aria-expanded')==='true'?'1':'0');drawHome();return}
 if(b=t.closest('[data-open]')){openSvc(b.dataset.open);return}
 if(!isHome)return;
 if(b=t.closest('[data-floor]')){floor=+b.dataset.floor;redraw();return}
 if(b=t.closest('[data-filter]')){filter=b.dataset.filter;followSearch();redraw();return}
-if(b=t.closest('[data-view]')){view=b.dataset.view;store('view2',view);redraw();return}
-if(b=t.closest('[data-fold]')){open_[b.dataset.fold]=!open_[b.dataset.fold];drawList();return}
+if(b=t.closest('[data-view]')){view=b.dataset.view;store('view3',view);redraw();return}
+if(b=t.closest('[data-fold]')){open_[b.dataset.fold]=!open_[b.dataset.fold];drawHome();return}
 if(b=t.closest('[data-room]')){openRoom(b.dataset.room);return}
 if(t.closest('#alertmore')){allAlerts=!allAlerts;redraw();return}
 if(t.closest('#evmore')){allEvents=!allEvents;redraw()}},false);

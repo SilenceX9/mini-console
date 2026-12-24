@@ -138,7 +138,7 @@ type State struct {
 }
 
 func buildState(host string) State {
-	st := State{Now: time.Now().Unix(), Sys: sysSnapshot(), HW: peaks.active(), Events: eng.events.recent(60), Avg: "—", Muted: mutes.get("sys"), PrivState: privState()}
+	st := State{Svcs: []StateSvc{}, Now: time.Now().Unix(), Sys: sysSnapshot(), HW: peaks.active(), Events: eng.events.recent(60), Avg: "—", Muted: mutes.get("sys"), PrivState: privState()}
 	groups, _ := cards(host)
 	var usum float64
 	var un int
